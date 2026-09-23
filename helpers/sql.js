@@ -1,3 +1,14 @@
+/**
+ * Cache-bust remote URLs on Windows, where Chromium can serve DuckDB-WASM stale
+ * byte ranges. https://github.com/duckdb/duckdb-wasm/issues/1658
+ */
+export function patchWindowsCache(url) {
+  const isWindows = navigator.userAgentData
+    ? navigator.userAgentData.platform === "Windows"
+    : navigator.userAgent.toLowerCase().includes("windows");
+  return isWindows ? `${url}?t=${Date.now()}` : url;
+}
+
 /** Build value placeholders and collect their parameters in order. */
 export function createSqlBindings() {
   const params = [];
