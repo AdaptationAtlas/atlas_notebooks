@@ -158,7 +158,8 @@ local function loadBlock(id, locale)
 		local path = projectRoot() .. "/" .. textDir .. "/" .. id .. "." .. locale .. ".md"
 		local raw = readFile(path)
 		if raw then
-			local doc = pandoc.read(raw, "markdown")
+			-- No dollar math: CMS prose quotes prices ("US$", "2,15 $"), never LaTeX.
+			local doc = pandoc.read(raw, "markdown-tex_math_dollars")
 			blocks[locale][id] = {
 				title = doc.meta.title and pandoc.Inlines(doc.meta.title) or nil,
 				body = localizeHeadingIds(doc.blocks, locale),
@@ -457,7 +458,7 @@ local function renderFaq(entries)
 		for _, locale in ipairs(locales) do
 			local answer = locale == "en" and e.answer_en or e.answer_fr
 			table.insert(out, pandoc.RawBlock("html", ('<div class="nb-i18n" lang="%s">'):format(locale)))
-			for _, block in ipairs(pandoc.read(answer or "", "markdown").blocks) do
+			for _, block in ipairs(pandoc.read(answer or "", "markdown-tex_math_dollars").blocks) do
 				table.insert(out, block)
 			end
 			table.insert(out, pandoc.RawBlock("html", "</div>"))
