@@ -1917,29 +1917,6 @@ mapStat_obs = (climateVarSelect.id || "").startsWith("SPEI") ? "sd" : "mean";
 
 ```{ojs}
 //| output: false
-// Reusable colour-ramp helper. stops sorted by `at`; linear RGB
-// interpolation between adjacent stops; clamps at endpoints; returns
-// null (transparent) for NaN / non-finite values.
-colorRamp_obs = (value, stops) => {
-  if (value == null || !isFinite(value)) return null;
-  if (value <= stops[0].at) return [...stops[0].rgb, 255];
-  const last = stops[stops.length - 1];
-  if (value >= last.at) return [...last.rgb, 255];
-  for (let i = 0; i < stops.length - 1; i++) {
-    const a = stops[i], b = stops[i + 1];
-    if (value >= a.at && value <= b.at) {
-      const t = (value - a.at) / (b.at - a.at);
-      return [
-        Math.round(a.rgb[0] + t * (b.rgb[0] - a.rgb[0])),
-        Math.round(a.rgb[1] + t * (b.rgb[1] - a.rgb[1])),
-        Math.round(a.rgb[2] + t * (b.rgb[2] - a.rgb[2])),
-        255,
-      ];
-    }
-  }
-  return null;
-}
-
 ramps_obs = ({
   TAVG: [
     { at:  0, rgb: [ 68,   1,  84] },
@@ -1998,37 +1975,12 @@ ramps_obs = ({
 
 ```{ojs}
 //| output: false
-// Compute the geographic bbox of a GeoJSON feature (Polygon or
-// MultiPolygon) in EPSG:4326, with a small percentage pad.
-featureBbox_obs = (feature, padPct = 0.02) => {
-  let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
-  const visit = (coords) => {
-    if (typeof coords[0] === "number") {
-      if (coords[0] < xmin) xmin = coords[0];
-      if (coords[0] > xmax) xmax = coords[0];
-      if (coords[1] < ymin) ymin = coords[1];
-      if (coords[1] > ymax) ymax = coords[1];
-    } else {
-      for (const c of coords) visit(c);
-    }
-  };
-  visit(feature.geometry.coordinates);
-  const px = (xmax - xmin) * padPct;
-  const py = (ymax - ymin) * padPct;
+// Lon/lat bounds of GeoJSON with a small percentage pad.
+paddedBounds_obs = (geo, padPct = 0.02) => {
+  const [[xmin, ymin], [xmax, ymax]] = d3.geoBounds(geo);
+  const px = (xmax - xmin) * padPct, py = (ymax - ymin) * padPct;
   return { xmin: xmin - px, ymin: ymin - py, xmax: xmax + px, ymax: ymax + py };
 }
-```
-
-```{ojs}
-//| output: false
-// XML/HTML-attribute escape for text we inject into raw SVG markup.
-// Standalone cell — chained .replace regex literals kept far from any
-// top-level object literal (OJS preprocessor quirk).
-escapeXml_obs = (str) => String(str)
-  .split("&").join("&amp;")
-  .split("<").join("&lt;")
-  .split(">").join("&gt;")
-  .split('"').join("&quot;");
 ```
 
 ```{ojs}
@@ -2042,7 +1994,7 @@ countryRaster_obs = {
   const f = admin0_feature_obs;
   if (!f) return { error: `No admin0 polygon for ${obsAdmin0Iso3}.` };
 
-  const bbox = featureBbox_obs(f);
+  const bbox = paddedBounds_obs(f);
   const cogUrl = cogURL_for_obs({ variable: climateVarSelect.id, season: seasonSelect.season, stat: mapStat_obs });
   const t0 = performance.now();
 
@@ -2101,445 +2053,158 @@ countryRaster_obs = {
 ```
 
 ```{ojs}
-//| output: false
-// Horizontal colour-bar legend mirroring colorRamp_obs interpolation.
-buildLegend_obs = (stops, variable, stat, classInfo) => {
-  const W = 600;
-  const barH = 14;
-  const padTop = 6, padBottom = 22, padX = 8;
-  const totalH = padTop + barH + padBottom;
-
-  const v0 = stops[0].at;
-  const v1 = stops[stops.length - 1].at;
-  const range = v1 - v0;
-  const xForVal = (v) => padX + (v - v0) / range * (W - 2 * padX);
-  const fmtVal = (v) => Math.abs(v) >= 100 ? Math.round(v) : (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1));
-
-  let defsMarkup = "";
-  let barMarkup;
-  let ticks;
-  if (classInfo) {
-    // Stepped legend: one discrete block per class + N+1 equal-interval
-    // break labels (matches the map's class boundaries exactly).
-    const { nClasses, lo, hi, colors } = classInfo;
-    const span = (hi - lo) || 1;
-    const blockW = (W - 2 * padX) / nClasses;
-    barMarkup = colors.map((c, k) =>
-      `<rect x="${(padX + k * blockW).toFixed(2)}" y="${padTop}" width="${blockW.toFixed(2)}" height="${barH}" fill="rgb(${c.slice(0, 3).join(",")})" stroke="#333" stroke-width="0.4"/>`
-    ).join("");
-    ticks = Array.from({ length: nClasses + 1 }, (_, k) => {
-      const v = lo + (k / nClasses) * span;
-      const x = padX + k * blockW;
-      return `
-        <line x1="${x.toFixed(2)}" x2="${x.toFixed(2)}" y1="${padTop}" y2="${padTop + barH + 3}" stroke="#333" stroke-width="0.8"/>
-        <text x="${x.toFixed(2)}" y="${padTop + barH + 16}" font-size="10" fill="#333" text-anchor="middle" font-family="system-ui, sans-serif">${fmtVal(v)}</text>
-      `;
-    }).join("");
-  } else {
-    const gradientId = "legend-grad-obs-" + variable.split("-").join("_") + "-" + stat;
-    const gradientStops = stops.map((s) => {
-      const pct = ((s.at - v0) / range * 100).toFixed(2);
-      return `<stop offset="${pct}%" stop-color="rgb(${s.rgb.join(",")})" />`;
-    }).join("");
-    defsMarkup = `<defs><linearGradient id="${gradientId}" x1="0" x2="1" y1="0" y2="0">${gradientStops}</linearGradient></defs>`;
-    barMarkup = `<rect x="${padX}" y="${padTop}" width="${W - 2 * padX}" height="${barH}" fill="url(#${gradientId})" stroke="#333" stroke-width="0.6"/>`;
-    ticks = stops.map((s) => {
-      const x = xForVal(s.at);
-      return `
-        <line x1="${x}" x2="${x}" y1="${padTop}" y2="${padTop + barH + 3}" stroke="#333" stroke-width="0.8"/>
-        <text x="${x}" y="${padTop + barH + 16}" font-size="10" fill="#333" text-anchor="middle" font-family="system-ui, sans-serif">${fmtVal(s.at)}</text>
-      `;
-    }).join("");
-  }
-
-  const unit = variable === "PTOT" ? "mm" : variable.startsWith("SPEI") ? (stat === "sd" ? "σ (z)" : "z") : "°C";
-  const titleText = variable.startsWith("SPEI") && stat === "sd"
-    ? `${variable} — interannual variability (σ across 1991–2020, z-score units)`
-    : `${variable} (${stat}) — ${unit}`;
-
-  const svgMarkup = `
-    <svg width="${W}" height="${totalH}" style="display:block; margin-top: 6px;" xmlns="http://www.w3.org/2000/svg">
-      ${defsMarkup}
-      ${barMarkup}
-      ${ticks}
-    </svg>
-  `;
-  const container = html`<div style="font-size: 11px; color: #333; margin-top: 4px;">
-    <div style="font-weight: 500; margin-bottom: 2px;">${titleText}</div>
-  </div>`;
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(svgMarkup, "image/svg+xml");
-  const svgEl = document.importNode(doc.documentElement, true);
-  container.appendChild(svgEl);
-  return container;
-}
-```
-
-```{ojs}
 recentChangesMap_obs = {
   if (countryRaster_obs.error) {
     return html`<div style="padding: 1em; color: #c33;">${countryRaster_obs.error}</div>`;
   }
-
   const W = 600;
-  const status = html`<div style="font-size: 0.85em; color: #666; margin-bottom: 4px; min-height: 1.2em;"></div>`;
-  const setStatus = (msg) => { status.textContent = msg; };
-
-  // Full admin1 set for the country — drives mask + always-drawn
-  // boundary layer. Using admin1 (not admin0) for the mask keeps the
-  // boundary line and the mask edge from the SAME simplification, so
-  // they align perfectly.
-  const countryAdmin1Features = admin1_geo_obs.features.filter((f) =>
-    f.properties && f.properties.iso3 === obsAdmin0Iso3
-  );
-
-  const renderFeatures = admin1_features_obs.length > 0
+  const countryAdmin1 = admin1_geo_obs.features.filter((f) => f.properties.iso3 === obsAdmin0Iso3);
+  const shownFeatures = admin1_features_obs.length > 0
     ? admin1_features_obs
-    : (countryAdmin1Features.length > 0 ? countryAdmin1Features : [admin0_feature_obs]);
+    : countryAdmin1.length > 0 ? countryAdmin1 : [admin0_feature_obs];
+  const shown = { type: "FeatureCollection", features: shownFeatures };
   const renderLabel =
     admin1_features_obs.length === 0 ? obsAdmin0Name :
     admin1_features_obs.length === 1 ? `${admin1_features_obs[0].properties.admin1_name}, ${obsAdmin0Name}` :
     `${obsAdmin0Name} (${admin1_features_obs.length} admin1s)`;
 
-  // Union bbox across selected features, then pad.
-  const featBboxes = renderFeatures.map((f) => featureBbox_obs(f, 0));
-  const unionRaw = featBboxes.reduce((acc, b) => ({
-    xmin: Math.min(acc.xmin, b.xmin), ymin: Math.min(acc.ymin, b.ymin),
-    xmax: Math.max(acc.xmax, b.xmax), ymax: Math.max(acc.ymax, b.ymax),
-  }), { xmin: Infinity, ymin: Infinity, xmax: -Infinity, ymax: -Infinity });
-  const padPct = 0.02;
-  const renderBbox = {
-    xmin: unionRaw.xmin - (unionRaw.xmax - unionRaw.xmin) * padPct,
-    ymin: unionRaw.ymin - (unionRaw.ymax - unionRaw.ymin) * padPct,
-    xmax: unionRaw.xmax + (unionRaw.xmax - unionRaw.xmin) * padPct,
-    ymax: unionRaw.ymax + (unionRaw.ymax - unionRaw.ymin) * padPct,
-  };
-
-  const { data, w: cw, h: ch, bbox: cbbox } = countryRaster_obs;
-  const cxRes = (cbbox.xmax - cbbox.xmin) / cw;
-  const cyRes = (cbbox.ymax - cbbox.ymin) / ch;
-  let sx1 = Math.max(0,  Math.floor((renderBbox.xmin - cbbox.xmin) / cxRes));
-  let sy1 = Math.max(0,  Math.floor((cbbox.ymax - renderBbox.ymax) / cyRes));
-  let sx2 = Math.min(cw, Math.ceil ((renderBbox.xmax - cbbox.xmin) / cxRes));
-  let sy2 = Math.min(ch, Math.ceil ((cbbox.ymax - renderBbox.ymin) / cyRes));
-  if (sx2 <= sx1 || sy2 <= sy1) {
-    sx1 = 0; sy1 = 0; sx2 = cw; sy2 = ch;
-  }
+  // Crop the country raster to the shown regions.
+  const { data, w: cw, h: ch, bbox: cb, noData } = countryRaster_obs;
+  const xRes = (cb.xmax - cb.xmin) / cw, yRes = (cb.ymax - cb.ymin) / ch;
+  const want = paddedBounds_obs(shown);
+  let sx1 = Math.max(0, Math.floor((want.xmin - cb.xmin) / xRes));
+  let sy1 = Math.max(0, Math.floor((cb.ymax - want.ymax) / yRes));
+  let sx2 = Math.min(cw, Math.ceil((want.xmax - cb.xmin) / xRes));
+  let sy2 = Math.min(ch, Math.ceil((cb.ymax - want.ymin) / yRes));
+  if (sx2 <= sx1 || sy2 <= sy1) [sx1, sy1, sx2, sy2] = [0, 0, cw, ch];
   const sw = sx2 - sx1, sh = sy2 - sy1;
-  const actualRenderBbox = {
-    xmin: cbbox.xmin + sx1 * cxRes,
-    ymax: cbbox.ymax - sy1 * cyRes,
-    xmax: cbbox.xmin + sx2 * cxRes,
-    ymin: cbbox.ymax - sy2 * cyRes,
-  };
-
-  const noData = countryRaster_obs.noData;
-  const isNoData = (v) => {
-    if (!isFinite(v)) return true;
-    if (noData != null && v === noData) return true;
-    if (v <= -9999) return true;
-    return false;
-  };
-
-  // First pass: scan sub-window to learn min / max of visible data.
-  let nValid = 0, vMin = Infinity, vMax = -Infinity;
+  const box = { xmin: cb.xmin + sx1 * xRes, ymax: cb.ymax - sy1 * yRes };
+  const values = new Float64Array(sw * sh);
   for (let row = 0; row < sh; row++) {
     for (let col = 0; col < sw; col++) {
-      const v = data[(sy1 + row) * cw + (sx1 + col)];
-      if (isNoData(v)) continue;
-      nValid++;
-      if (v < vMin) vMin = v;
-      if (v > vMax) vMax = v;
+      const v = data[(sy1 + row) * cw + sx1 + col];
+      values[row * sw + col] = !isFinite(v) || v === noData || v <= -9999 ? NaN : v;
     }
   }
+  const [vMin, vMax] = d3.extent(values.filter(Number.isFinite));
 
-  // Variable-default ramp (sequential viridis-like for temperature,
-  // white→deep-blue for PTOT, green→amber→red for SPEI-sd). Selected
-  // palette overrides the RGB stops while preserving each variable's
-  // value breakpoints, so the legend's numeric ticks stay valid.
+  // Colour: the variable's stops, optionally repainted and rescaled to the visible data.
   const baseStops = ramps_obs[climateVarSelect.id] ?? ramps_obs.TAVG;
-  const paletteInterp = ({
-    "viridis":                       (typeof d3.interpolateViridis === "function") ? d3.interpolateViridis : null,
-    "magma":                         (typeof d3.interpolateMagma   === "function") ? d3.interpolateMagma   : null,
-    "inferno":                       (typeof d3.interpolateInferno === "function") ? d3.interpolateInferno : null,
-    "turbo":                         (typeof d3.interpolateTurbo   === "function") ? d3.interpolateTurbo   : null,
-    "warm-cool (RdYlBu reversed)":   (typeof d3.interpolateRdYlBu  === "function") ? ((t) => d3.interpolateRdYlBu(1 - t)) : null,
-  })[mapPalette_obs] || null;
-  const paletteAdjustedStops = paletteInterp
-    ? (() => {
-        const v0 = baseStops[0].at;
-        const v1 = baseStops[baseStops.length - 1].at;
-        const range = v1 - v0 || 1;
-        return baseStops.map((s) => {
-          const t = (s.at - v0) / range;
-          const c = d3.color(paletteInterp(t));
-          return { at: s.at, rgb: c ? [c.r, c.g, c.b] : s.rgb };
-        });
-      })()
-    : baseStops;
-  const globalStops = paletteAdjustedStops;
-  let activeStops = globalStops;
-  let rampLabel = "fixed";
-  if (!rampLockFixed_obs && nValid > 1 && vMax > vMin) {
-    const g0 = globalStops[0].at;
-    const g1 = globalStops[globalStops.length - 1].at;
-    const gRange = g1 - g0;
-    const newRange = vMax - vMin;
-    activeStops = globalStops.map((s) => ({
-      at: vMin + ((s.at - g0) / gRange) * newRange,
-      rgb: s.rgb,
-    }));
-    rampLabel = "dynamic";
+  const palette = {
+    "viridis": d3.interpolateViridis,
+    "magma": d3.interpolateMagma,
+    "inferno": d3.interpolateInferno,
+    "turbo": d3.interpolateTurbo,
+    "warm-cool (RdYlBu reversed)": (t) => d3.interpolateRdYlBu(1 - t),
+  }[mapPalette_obs];
+  const g0 = baseStops[0].at, g1 = baseStops.at(-1).at;
+  const dynamic = !rampLockFixed_obs && vMax > vMin;
+  const stops = baseStops.map((s) => ({
+    at: dynamic ? vMin + ((s.at - g0) / (g1 - g0)) * (vMax - vMin) : s.at,
+    color: palette ? palette((s.at - g0) / (g1 - g0)) : d3.rgb(...s.rgb).formatHex(),
+  }));
+  const lo = stops[0].at, hi = stops.at(-1).at;
+  const ramp = d3.scaleLinear(stops.map((s) => s.at), stops.map((s) => s.color)).clamp(true);
+  const nClasses = +mapClasses_obs || 0;
+  const classColors = d3.range(nClasses).map((k) => ramp(lo + ((k + 0.5) / nClasses) * (hi - lo)));
+  const color = nClasses ? d3.scaleQuantize([lo, hi], classColors) : ramp;
+
+  // Raster: paint each cell once, then draw it scaled and clipped to the shown regions.
+  const cells = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
+  const cellsCtx = cells.getContext("2d");
+  const img = cellsCtx.createImageData(sw, sh);
+  values.forEach((v, i) => {
+    if (!Number.isFinite(v)) return;
+    const c = d3.rgb(color(v));
+    img.data.set([c.r, c.g, c.b, 255], i * 4);
+  });
+  cellsCtx.putImageData(img, 0, 0);
+
+  const H = Math.round((W * sh) / sw);
+  const k = W / (sw * xRes);
+  const projection = d3.geoIdentity().reflectY(true).scale(k).translate([-box.xmin * k, box.ymax * k]);
+  const display = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  Object.assign(display.style, {
+    display: "block", border: "1px solid #ddd", background: "#fafafa",
+    imageRendering: mapSmooth_obs ? "auto" : "pixelated",
+  });
+  const ctx = display.getContext("2d");
+  ctx.imageSmoothingEnabled = mapSmooth_obs;
+  ctx.imageSmoothingQuality = "high";
+  ctx.beginPath();
+  d3.geoPath(projection, ctx)(shown);
+  ctx.clip("evenodd");
+  ctx.drawImage(cells, 0, 0, W, H);
+
+  // Boundaries, selection, ticks and labels on an SVG over the canvas.
+  const path = d3.geoPath(projection);
+  const lineW = plotLineWidth || 1.5;
+  const svg = d3.create("svg").attr("width", W).attr("height", H)
+    .style("position", "absolute").style("inset", 0).style("pointer-events", "none");
+  svg.append("path").attr("d", path({ type: "FeatureCollection", features: countryAdmin1 }))
+    .attr("fill", "none").attr("stroke", "#222").attr("stroke-width", Math.max(0.6, lineW * 0.7)).attr("opacity", 0.95);
+  for (const [stroke, width] of [["#fff", Math.max(2.5, lineW * 3)], ["#000", Math.max(1.5, lineW * 1.5)]]) {
+    svg.append("path").attr("d", path({ type: "FeatureCollection", features: admin1_features_obs }))
+      .attr("fill", "none").attr("stroke", stroke).attr("stroke-width", width).attr("stroke-linejoin", "round");
   }
-
-  // Optional classification: snap the continuous ramp to N equal-
-  // interval value ranges for a stepped (choropleth-style) map. Domain
-  // is the ACTIVE ramp extent, so classes track the lock/dynamic toggle.
-  // pixelColor() is the single colour accessor used by BOTH paint paths
-  // and the legend below — continuous falls through to colorRamp_obs.
-  const nClasses_obs =
-    (mapClasses_obs && mapClasses_obs !== "Continuous (smooth ramp)")
-      ? +mapClasses_obs : null;
-  const rampLo = activeStops[0].at;
-  const rampHi = activeStops[activeStops.length - 1].at;
-  let classInfo = null;
-  let pixelColor = (v) => colorRamp_obs(v, activeStops);
-  if (nClasses_obs) {
-    const span = (rampHi - rampLo) || 1;
-    // One representative colour per class, sampled at the class centre.
-    const classColors = [];
-    for (let k = 0; k < nClasses_obs; k++) {
-      const t = (k + 0.5) / nClasses_obs;
-      classColors.push(colorRamp_obs(rampLo + t * span, activeStops));
-    }
-    pixelColor = (v) => {
-      if (v == null || !isFinite(v)) return null;
-      let k = Math.floor((v - rampLo) / span * nClasses_obs);
-      if (k < 0) k = 0;
-      if (k >= nClasses_obs) k = nClasses_obs - 1;
-      return classColors[k];
-    };
-    classInfo = { nClasses: nClasses_obs, lo: rampLo, hi: rampHi, colors: classColors };
-    rampLabel += `, ${nClasses_obs} classes`;
-  }
-
-  // Second pass: paint each sub-window pixel via the active ramp.
-  const offscreen = document.createElement("canvas");
-  offscreen.width = sw;
-  offscreen.height = sh;
-  const offCtx = offscreen.getContext("2d");
-  const img = offCtx.createImageData(sw, sh);
-  for (let row = 0; row < sh; row++) {
-    for (let col = 0; col < sw; col++) {
-      const v = data[(sy1 + row) * cw + (sx1 + col)];
-      if (isNoData(v)) continue;
-      const c = pixelColor(v);
-      if (c) {
-        const j = (row * sw + col) * 4;
-        img.data[j]     = c[0];
-        img.data[j + 1] = c[1];
-        img.data[j + 2] = c[2];
-        img.data[j + 3] = c[3];
-      }
-    }
-  }
-  offCtx.putImageData(img, 0, 0);
-
-  const H = Math.round(W * sh / sw);
-  const display = document.createElement("canvas");
-  display.width = W;
-  display.height = H;
-  display.style.display = "block";
-  display.style.border = "1px solid #ddd";
-  display.style.background = "#fafafa";
-  // Two-stage upsample fidelity. The canvas-internal upsample (offscreen
-  // sw×sh → display W×H) is governed by ctx.imageSmoothingEnabled below.
-  // BUT on retina / high-DPR displays the browser then does a SECOND
-  // upsample from CSS pixels to physical pixels (CSS 600 → physical
-  // ~1200 at DPR 2), and that one uses CSS `image-rendering` rather
-  // than the canvas setting. If we don't also pin image-rendering, the
-  // nearest-neighbour cells from stage 1 get re-blurred at stage 2 and
-  // the toggle appears to do nothing. `pixelated` matches the canvas
-  // setting for nearest-neighbour; `auto` lets the browser smooth.
-  display.style.imageRendering = mapSmooth_obs ? "auto" : "pixelated";
-  const dctx = display.getContext("2d");
-  // Default: nearest-neighbour upsample so each native raster cell
-  // (CHIRPS / CHIRTS-ERA5 ≈ 0.05°, ~5 km) renders as a discrete
-  // block. Pete flagged 2026-05-25 that the previously-default
-  // "high"-quality smoothing made the map look artificially gradiented
-  // and did not reflect the true underlying raster. Toggle below lets
-  // the user opt back into the smoothed rendering for presentation.
-  dctx.imageSmoothingEnabled = mapSmooth_obs;
-  if (mapSmooth_obs) dctx.imageSmoothingQuality = "high";
-
-  const tx = (lon) => (lon - actualRenderBbox.xmin) / (actualRenderBbox.xmax - actualRenderBbox.xmin) * W;
-  const ty = (lat) => (actualRenderBbox.ymax - lat) / (actualRenderBbox.ymax - actualRenderBbox.ymin) * H;
-
-  const buildPath2D = (feature) => {
-    const p = new Path2D();
-    const addRing = (ring) => {
-      ring.forEach(([lo, la], i) => {
-        const x = tx(lo);
-        const y = ty(la);
-        if (i === 0) p.moveTo(x, y);
-        else p.lineTo(x, y);
-      });
-      p.closePath();
-    };
-    const g = feature.geometry;
-    if (g.type === "Polygon") g.coordinates.forEach(addRing);
-    else if (g.type === "MultiPolygon") g.coordinates.forEach((poly) => poly.forEach(addRing));
-    return p;
-  };
-
-  const combinedMask = new Path2D();
-  renderFeatures.forEach((f) => combinedMask.addPath(buildPath2D(f)));
-  dctx.save();
-  dctx.clip(combinedMask, "evenodd");
-  if (mapSmooth_obs) {
-    // Smoothed path: bilinear/bicubic upsample via drawImage.
-    dctx.drawImage(offscreen, 0, 0, W, H);
-  } else {
-    // Faithful raster path: paint each native cell as an explicit
-    // fillRect with INTEGER pixel boundaries. Browsers antialias
-    // fillRect when its coordinates land between pixels, so the
-    // earlier `col * cellW` (float) version was still visibly soft
-    // at cell edges. Pre-computing per-row / per-col integer pixel
-    // ranges via Math.round means adjacent cells tile exactly —
-    // no overlap, no gaps, no subpixel edge rendering.
-    const cellW = W / sw;
-    const cellH = H / sh;
-    // Per-column / per-row pixel boundaries, computed once.
-    const colX = new Int32Array(sw + 1);
-    for (let i = 0; i <= sw; i++) colX[i] = Math.round(i * cellW);
-    const rowY = new Int32Array(sh + 1);
-    for (let i = 0; i <= sh; i++) rowY[i] = Math.round(i * cellH);
-    for (let row = 0; row < sh; row++) {
-      const y0 = rowY[row];
-      const rh = rowY[row + 1] - y0;
-      const rowBase = (sy1 + row) * cw;
-      for (let col = 0; col < sw; col++) {
-        const v = data[rowBase + sx1 + col];
-        if (isNoData(v)) continue;
-        const c = pixelColor(v);
-        if (!c) continue;
-        const x0 = colX[col];
-        const rw = colX[col + 1] - x0;
-        dctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
-        dctx.fillRect(x0, y0, rw, rh);
-      }
-    }
-  }
-  dctx.restore();
-
-  // SVG overlay: thin admin1 lines + bold selected-admin1 accents.
-  const ringToPath = (ring) => "M" + ring.map(([lo, la]) => `${tx(lo).toFixed(1)},${ty(la).toFixed(1)}`).join("L") + "Z";
-  const featureToPath = (feat) => {
-    const g = feat.geometry;
-    if (g.type === "Polygon") return g.coordinates.map(ringToPath).join(" ");
-    if (g.type === "MultiPolygon") return g.coordinates.flatMap((poly) => poly.map(ringToPath)).join(" ");
-    return "";
-  };
-  const allAdmin1Paths      = countryAdmin1Features.map(featureToPath).join(" ");
-  const selectedAdmin1Paths = admin1_features_obs.map(featureToPath).join(" ");
-
-  let graticuleMarkup = "";
+  const haloText = (sel) => sel.attr("font-family", "system-ui, sans-serif").attr("paint-order", "stroke").attr("stroke", "#fff");
   if (showGraticule_obs) {
-    const tickStroke = "#333";
-    const lonTicks = d3.ticks(actualRenderBbox.xmin, actualRenderBbox.xmax, 5);
-    const latTicks = d3.ticks(actualRenderBbox.ymin, actualRenderBbox.ymax, 5);
     const fmt = (v) => v.toFixed(Math.abs(v) >= 10 ? 0 : 1);
-    const lonAxis = lonTicks.map((lo) => {
-      const x = tx(lo);
-      return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - 6}" y2="${H}" stroke="${tickStroke}" stroke-width="0.8"/>
-              <text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="${tickStroke}" font-family="system-ui, sans-serif" paint-order="stroke" stroke="#fff" stroke-width="2">${fmt(lo)}°${lo >= 0 ? "E" : "W"}</text>`;
-    }).join("");
-    const latAxis = latTicks.map((la) => {
-      const y = ty(la);
-      return `<line x1="0" x2="6" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${tickStroke}" stroke-width="0.8"/>
-              <text x="8" y="${(y + 3).toFixed(1)}" text-anchor="start" font-size="9" fill="${tickStroke}" font-family="system-ui, sans-serif" paint-order="stroke" stroke="#fff" stroke-width="2">${fmt(Math.abs(la))}°${la >= 0 ? "N" : "S"}</text>`;
-    }).join("");
-    graticuleMarkup = lonAxis + latAxis;
+    const [[x0, y0], [x1, y1]] = [projection.invert([0, H]), projection.invert([W, 0])];
+    for (const lon of d3.ticks(x0, x1, 5)) {
+      const [x] = projection([lon, 0]);
+      svg.append("line").attr("x1", x).attr("x2", x).attr("y1", H - 6).attr("y2", H).attr("stroke", "#333").attr("stroke-width", 0.8);
+      svg.append("text").attr("x", x).attr("y", H - 8).attr("text-anchor", "middle").attr("font-size", 9).attr("stroke-width", 2)
+        .call(haloText).text(`${fmt(lon)}°${lon >= 0 ? "E" : "W"}`);
+    }
+    for (const lat of d3.ticks(y0, y1, 5)) {
+      const [, y] = projection([0, lat]);
+      svg.append("line").attr("x1", 0).attr("x2", 6).attr("y1", y).attr("y2", y).attr("stroke", "#333").attr("stroke-width", 0.8);
+      svg.append("text").attr("x", 8).attr("y", y + 3).attr("font-size", 9).attr("stroke-width", 2)
+        .call(haloText).text(`${fmt(Math.abs(lat))}°${lat >= 0 ? "N" : "S"}`);
+    }
   }
-
-  let labelsMarkup = "";
   if (showAdmin1Labels_obs) {
-    const iso3 = obsAdmin0Iso3;
-    const centroidOf = (f) => {
-      if (typeof d3.geoCentroid === "function") return d3.geoCentroid(f);
-      const b = featureBbox_obs(f, 0);
-      return [(b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2];
-    };
-    labelsMarkup = admin1_geo_obs.features
-      .filter((f) => f.properties && f.properties.iso3 === iso3)
-      .map((f) => ({ f, c: centroidOf(f) }))
-      .filter(({ c }) =>
-        c[0] >= actualRenderBbox.xmin && c[0] <= actualRenderBbox.xmax &&
-        c[1] >= actualRenderBbox.ymin && c[1] <= actualRenderBbox.ymax
-      )
-      .map(({ f, c }) => {
-        const x = tx(c[0]).toFixed(1);
-        const y = ty(c[1]).toFixed(1);
-        const name = escapeXml_obs(f.properties.admin1_name || "");
-        // Issue #3: scale admin1 label font size + halo with the
-        // sidebar plotTextSize input. Default 10pt → scale proportionally.
-        const fontSize = (plotTextSize || 10);
-        const haloW = Math.max(1.5, fontSize / 4);
-        return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="${fontSize}" font-weight="${plotTextBold ? '700' : '500'}" fill="#111" font-family="system-ui, sans-serif" paint-order="stroke" stroke="#fff" stroke-width="${haloW}" stroke-linejoin="round">${name}</text>`;
-      })
-      .join("");
+    const fontSize = plotTextSize || 10;
+    for (const f of countryAdmin1) {
+      const [x, y] = projection(d3.geoCentroid(f));
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      svg.append("text").attr("x", x).attr("y", y).attr("text-anchor", "middle").attr("dominant-baseline", "middle")
+        .attr("font-size", fontSize).attr("font-weight", plotTextBold ? 700 : 500).attr("fill", "#111")
+        .attr("stroke-width", Math.max(1.5, fontSize / 4)).attr("stroke-linejoin", "round")
+        .call(haloText).text(f.properties.admin1_name ?? "");
+    }
   }
 
-  // Boundary stroke widths scale with plotLineWidth (issue #3) and
-  // start from stronger defaults (issue #1 — previous 0.7px line at
-  // 0.75 opacity was barely visible). Selected admin1 stays a hair
-  // bolder so the user's selection remains unambiguous.
-  const adminLineW    = Math.max(0.6, (plotLineWidth || 1.5) * 0.7);
-  const selectedHaloW = Math.max(2.5, (plotLineWidth || 1.5) * 3.0);
-  const selectedLineW = Math.max(1.5, (plotLineWidth || 1.5) * 1.5);
-  const svgMarkup = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" style="position: absolute; top: 0; left: 0; pointer-events: none;">
-      <path d="${allAdmin1Paths}" stroke="#222" stroke-width="${adminLineW}" fill="none" opacity="0.95"/>
-      ${selectedAdmin1Paths ? `
-        <path d="${selectedAdmin1Paths}" stroke="#ffffff" stroke-width="${selectedHaloW}" fill="none" stroke-linejoin="round"/>
-        <path d="${selectedAdmin1Paths}" stroke="#000000" stroke-width="${selectedLineW}" fill="none" stroke-linejoin="round"/>
-      ` : ""}
-      ${graticuleMarkup}
-      ${labelsMarkup}
-    </svg>
-  `;
-  const svgOverlay = new DOMParser()
-    .parseFromString(svgMarkup, "image/svg+xml")
-    .documentElement;
+  const variable = climateVarSelect.id;
+  const unit = variable === "PTOT" ? "mm" : variable.startsWith("SPEI") ? (mapStat_obs === "sd" ? "σ (z)" : "z") : "°C";
+  const legendTitle = variable.startsWith("SPEI") && mapStat_obs === "sd"
+    ? `${variable} — interannual variability (σ across 1991–2020, z-score units)`
+    : `${variable} (${mapStat_obs}) — ${unit}`;
+  const tickFormat = (v) => (Math.abs(v) >= 10 ? d3.format(".0f")(v) : d3.format(".1f")(v));
+  const legend = Plot.legend({
+    width: W,
+    label: legendTitle,
+    tickFormat,
+    color: nClasses
+      ? { type: "threshold", domain: d3.range(1, nClasses).map((k) => lo + (k / nClasses) * (hi - lo)), range: classColors }
+      : { type: "linear", domain: stops.map((s) => s.at), range: stops.map((s) => s.color) },
+  });
 
-  const legend = buildLegend_obs(activeStops, climateVarSelect.id, mapStat_obs, classInfo);
+  const mapStack = html`<div style="position: relative; width: ${W}px;">${display}${svg.node()}</div>`;
+  const mapAndLegend = html`<div>${mapStack}${legend}</div>`;
 
-  const mapStack = html`<div style="position: relative; width: ${W}px;"></div>`;
-  mapStack.appendChild(display);
-  mapStack.appendChild(svgOverlay);
+  const statLabel = mapStat_obs === "mean" ? "1991-2020 mean"
+    : mapStat_obs === "sd" ? "1991-2020 interannual variability" : `1991-2020 ${mapStat_obs}`;
+  const rampLabel = `${dynamic ? "dynamic" : "fixed"}${nClasses ? `, ${nClasses} classes` : ""}`;
+  const rangeStr = vMax > -Infinity ? `data range [${vMin.toFixed(2)}, ${vMax.toFixed(2)}]` : "no valid pixels";
+  const status = html`<div style="font-size: 0.85em; color: #666; margin-bottom: 4px; min-height: 1.2em;">${
+    `${variable} ${seasonSelect.season} (${statLabel}) for ${renderLabel} · country fetch ${(countryRaster_obs.fetchMs / 1000).toFixed(1)}s · sub-window ${sw}×${sh} → ${W}×${H} · ${rangeStr} · ramp: ${rampLabel} · ${mapSmooth_obs ? "smoothed" : "raster cells"}`
+  }</div>`;
 
-  const statLabel = mapStat_obs === "mean"
-    ? "1991-2020 mean"
-    : mapStat_obs === "sd"
-      ? "1991-2020 interannual variability"
-      : `1991-2020 ${mapStat_obs}`;
-  const fetchSec = (countryRaster_obs.fetchMs / 1000).toFixed(1);
-  const rangeStr = nValid > 0 ? `data range [${vMin.toFixed(2)}, ${vMax.toFixed(2)}]` : "no valid pixels";
-  setStatus(`${climateVarSelect.id} ${seasonSelect.season} (${statLabel}) for ${renderLabel} · country fetch ${fetchSec}s · sub-window ${sw}×${sh} → ${W}×${H} · ${rangeStr} · ramp: ${rampLabel} · ${mapSmooth_obs ? "smoothed" : "raster cells"}`);
-
-  // The map is canvas raster + SVG boundaries + HTML legend; exporting the whole
-  // wrapper captures all three in one PNG.
-  const mapAndLegend = html`<div></div>`;
-  mapAndLegend.appendChild(mapStack);
-  mapAndLegend.appendChild(legend);
   const slug = (renderLabel || "map").replace(/[^a-zA-Z0-9._-]+/g, "_");
-  const filename = `obs_map_${climateVarSelect.id}_${seasonSelect.season}_${mapStat_obs}_${slug}`;
-  const downloadBtn = downloadButtons(mapAndLegend, { filename });
+  const downloadBtn = downloadButtons(mapAndLegend, { filename: `obs_map_${variable}_${seasonSelect.season}_${mapStat_obs}_${slug}` });
 
-  // "About this plot" — methods notes that used to live in a static
-  // callout above the map. Same format as the chart captions elsewhere
-  // in the notebook (multiLineText + captionDetails). SPEI gets an
-  // extra paragraph explaining the SD-not-mean choice.
   const mapCaptionParas = [
     html`Source data: <strong>CHIRPS v3</strong> for precipitation and <strong>CHIRTS-ERA5</strong> for temperature, downsampled to a Cloud-Optimized GeoTIFF (COG) of the 1991–2020 mean per (variable × season). Boundary polygons are GAUL 2024 admin1 simplified to a vector tile-friendly resolution.`,
     html`See <a href="#methods-climate-data">Methods → Climate data sources</a> and <a href="#methods-observational-uncertainty">Methods → Observational uncertainty</a> for product details and known caveats.`,
