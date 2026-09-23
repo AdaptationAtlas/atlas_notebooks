@@ -1,0 +1,135 @@
+// Climate Rationale helpers that have no shared equivalent yet.
+// Moved from the climateRationale-dev copies of helpers/{std,uiComponents}.ojs
+// and helpers/data.js; fold into the shared helpers as they converge.
+
+// Data tools //
+
+// Cache-bust URLs on Windows, where DuckDB-WASM can serve stale files.
+// https://github.com/duckdb/duckdb-wasm/issues/1658
+function patchWindowsCache(url) {
+  const isWindows = navigator.userAgentData
+    ? navigator.userAgentData.platform === "Windows"
+    : navigator.userAgent.toLowerCase().includes("windows");
+  return isWindows ? `${url}?t=${Date.now()}` : url;
+}
+
+//TODO: replace with createSqlBindings from /helpers/sql.js once pushdown is re-checked.
+function cleanAdminInput_SQL(name) {
+  return !name ? null : name.replace(/'/g, "''");
+}
+
+generateDB = async (data_obj) => {
+  const _db = await DuckDBClient.of();
+
+  for (const d of data_obj) {
+    if (!d.key || d.key.trim() === "") continue;
+    let path = d.local_path || d.s3_path; // Prioritize local path for speed/dev ease
+    if (d.local_path) {
+      path = "http://localhost:4040" + path;
+    }
+    const view = d.sql.table ? "TABLE" : "VIEW";
+    let query = d.sql.query;
+    if (!query) {
+      query = `CREATE ${view} "${d.key}" AS SELECT * FROM read_parquet("${path}");`;
+    } else {
+      query = `
+        CREATE ${view} "${d.key}" AS
+          SELECT ${query.select}
+          FROM read_parquet("${path}")
+          WHERE ${query.where.join(" AND ")};`;
+    }
+    await _db.query(query);
+  }
+  return _db;
+};
+
+// Layout //
+
+// Wraps onto multiple lines when the row exceeds the container width.
+inputTemplate = ({ gap = "1.5em" } = {}) => {
+  return (inputs) =>
+    html`<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: ${gap} ${gap};">${inputs.map(
+      (i) => html`<div style="flex: 0 0 auto; min-width: 0;">${i}</div>`,
+    )}</div>`;
+};
+
+function wrapTickLabel(label, maxWidth = 10) {
+  const words = label.split(" ");
+  const lines = [];
+  let line = "";
+
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (test.length <= maxWidth) {
+      line = test;
+    } else {
+      if (line) lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+
+  return lines.join("\n");
+}
+
+// One <span> per line, joined by <br>; for Plot titles and captions.
+function multiLineText(lines, cls = "") {
+  return htl.html`${lines.map(
+    (line, i) =>
+      htl.html`<span class="${cls}">${line}</span>${i < lines.length - 1 ? htl.html`<br>` : ""}`,
+  )}`;
+}
+
+// Loaders //
+
+function loaderContent(stage = "Loading data…") {
+  return html`
+  <div class="atlas-loader" style="
+      min-height: 500px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;"
+  >
+    <div class="atlas-loader-bar" style="
+      width: 220px;
+      height: 4px;
+      background: #e8e8e8;
+      border-radius: 2px;
+      overflow: hidden;
+      position: relative;
+    ">
+      <div style="
+        position: absolute;
+        height: 100%;
+        width: 40%;
+        background: var(--atlasGreen);
+        border-radius: 2px;
+        animation: atlas-loader-slide 1.2s ease-in-out infinite;
+      "></div>
+    </div>
+    <div class="atlas-loader-stage" style="
+      color: #666;
+      font-size: 0.875rem;
+      font-style: italic;
+    ">${stage}</div>
+
+    <style>
+      @keyframes atlas-loader-slide {
+        0%   { left: -40%; }
+        100% { left: 100%; }
+      }
+    </style>
+  </div>
+  `;
+}
+
+function loaderDiv(id, stage) {
+  return html`<div id="${id}">${loaderContent(stage)}</div>`;
+}
+
+function setLoaderStage(id, stage) {
+  const stageEl = document.getElementById(id)?.querySelector(".atlas-loader-stage");
+  if (stageEl) stageEl.textContent = stage;
+}
