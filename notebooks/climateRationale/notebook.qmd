@@ -1,7 +1,6 @@
 ---
 nb-config: data/climateRationale/notebook.json
 date-modified: last-modified # citation year; renders nowhere
-toc: false # atlasTOC renders its own side TOC for now
 include-in-header: _head.html
 ---
 
@@ -20,8 +19,6 @@ import {
 import { filterableDataTable as dataTable } from "/components/atlasTable.ojs";
 
 import { enhancedMultiSelect } from "/helpers/enhancedMultiSelect.ojs";
-
-import { atlasTOC } from "/helpers/toc.ojs";
 
 import { chartDownloadMenu, chartDownloadButton, elementToPngBlob }   from "/helpers/chartDownloadMenu.ojs";
 import { mannKendall, trendOverlayMarks }                             from "/helpers/trend.ojs";
@@ -55,17 +52,8 @@ html`<div class="cr-hero">
 ```
 
 ```{ojs}
-atlasTOC({
-  skip: ["notebook-title", "source-code"],
-  heading: `<b>${Lang.toSentenceCase(_lang(general_translations.toc))}</b>`,
-});
-```
-
-```{ojs}
-// Hidden state inputs backing the sidebar controls. Declared separately
-// from the visible inputs (which live inside the floating .atlas-toc
-// panel) so they can be referenced from anywhere via OJS reactivity.
-// Controls apply to every plot container in the notebook.
+// Hidden state inputs backing the selector-bar controls, so any cell can
+// read them. Controls apply to every plot container in the notebook.
 viewof plotTextSize = Inputs.input(10);
 viewof plotTextBold = Inputs.input(false);
 viewof plotLineWidth = Inputs.input(1.5);
@@ -75,149 +63,33 @@ viewof includeAdmin0 = Inputs.input(false);
 
 ```{ojs}
 //| output: false
-// Inject the plot-text controls into the floating "In this notebook" TOC.
-// atlasTOC re-renders its container on every MutationObserver tick, so
-// we observe for a fresh .atlas-toc node and re-append the controls into
-// it whenever it's recreated. The inputs are bound to viewof
-// plotTextSize / plotTextBold so values flow through OJS reactivity.
-{
-  function injectPlotTextControls() {
-    const toc = document.querySelector(".atlas-toc");
-    if (!toc) return;
-    if (toc.querySelector(".atlas-toc-extras")) return;
-    const slider = Inputs.bind(
-      Inputs.range([8, 20], {
-        step: 1,
-        value: plotTextSize,
-        label: "Plot text size",
-      }),
-      viewof plotTextSize,
-    );
-    const boldToggle = Inputs.bind(
-      Inputs.toggle({
-        label: "Bold plot text",
-        value: plotTextBold,
-      }),
-      viewof plotTextBold,
-    );
-    const lineWidthSlider = Inputs.bind(
-      Inputs.range([0.5, 4], {
-        step: 0.5,
-        value: plotLineWidth,
-        label: "Line / point size",
-      }),
-      viewof plotLineWidth,
-    );
-    const facetColsSelect = Inputs.bind(
-      Inputs.select([2, 3, 4], {
-        label: "Facet columns",
-        value: facetCols,
-      }),
-      viewof facetCols,
-    );
-    const includeAdmin0Toggle = Inputs.bind(
-      Inputs.toggle({
-        label: "Include national",
-        value: includeAdmin0,
-      }),
-      viewof includeAdmin0,
-    );
-    // CSS-only instant tooltip: ⓘ icon next to the label with a bubble
-    // that appears on hover via visibility/opacity (no ~1s native
-    // tooltip delay). Bubble opens to the LEFT of the icon because the
-    // sidebar sits at the right edge of the viewport.
-    function attachTooltip(inputEl, tipText) {
-      const lbl = inputEl.querySelector("label");
-      if (!lbl) return;
-      const wrap = html`<span class="cr-tooltip-wrap" style="position: relative; display: inline-block; margin-left: 4px;">
-        <span class="cr-tooltip-icon" aria-label="${tipText}" title="${tipText}" style="cursor: help; color: #2563eb; font-size: 1.05em;">ⓘ</span>
-        <span class="cr-tooltip-bubble" role="tooltip" style="
-          visibility: hidden; opacity: 0;
-          transition: opacity 0.08s ease-out;
-          position: absolute;
-          right: 130%; top: 50%; transform: translateY(-50%);
-          background: #1f2937; color: #fff;
-          padding: 8px 10px; border-radius: 4px;
-          font-size: 12px; line-height: 1.45;
-          width: 240px; max-width: 60vw;
-          z-index: 1050; pointer-events: none;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-        ">${tipText}</span>
-      </span>`;
-      lbl.appendChild(wrap);
-    }
-    if (!document.getElementById("cr-tooltip-style")) {
-      const style = document.createElement("style");
-      style.id = "cr-tooltip-style";
-      style.textContent = `
-        .cr-tooltip-wrap:hover .cr-tooltip-bubble,
-        .cr-tooltip-wrap:focus-within .cr-tooltip-bubble {
-          visibility: visible; opacity: 1;
-        }
-      `;
-      document.head.appendChild(style);
-    }
-    attachTooltip(
-      facetColsSelect,
-      "Number of admin1 panels per row in faceted plots. Higher = narrower individual panels; switch to 2 if labels get cramped, 4 if you want a denser grid.",
-    );
-    attachTooltip(
-      includeAdmin0Toggle,
-      "When ON, plots include country-level (admin0) values alongside any selected admin1 regions. When OFF (default), only the selected admin1 regions are shown.",
-    );
-    const wrapper = html`<div class="atlas-toc-extras">
-      <div class="atlas-toc-extras-heading">All plots</div>
-      ${slider}
-      ${boldToggle}
-      ${lineWidthSlider}
-      ${facetColsSelect}
-      ${includeAdmin0Toggle}
-    </div>`;
-    toc.appendChild(wrapper);
-  }
-  injectPlotTextControls();
-  const observer = new MutationObserver(() => injectPlotTextControls());
-  observer.observe(document.body, { childList: true, subtree: true });
-}
-```
+// Visible controls for the selector bar. Inputs.bind syncs them to the hidden
+// viewofs above, so re-rendering this cell never resets a user's choice.
+includeAdmin0Control = attachTooltip(
+  Inputs.bind(Inputs.toggle({ label: "Include national" }), viewof includeAdmin0),
+  "When ON, plots include country-level (admin0) values alongside any selected admin1 regions. When OFF (default), only the selected admin1 regions are shown.",
+);
 
-```{ojs}
-//| output: false
-// Floating-TOC show/hide toggle. The TOC (.atlas-toc) is fixed to the
-// top-right of the viewport and overlaps the content column when the
-// viewport gets narrow (browser zoom, side-by-side windows). Adds a
-// small button in the same corner that toggles a body class which
-// CSS uses to fade the TOC out of view. Initial state is collapsed
-// below 1480 px viewport width so the overlap doesn't happen on
-// first paint; once the user clicks the button their choice sticks
-// (no auto-resize re-trigger).
-{
-  const NARROW = 1480; // px
-  if (
-    !document.body.classList.contains("atlas-toc-collapsed") &&
-    !document.body.dataset.atlasTocUserChose &&
-    window.innerWidth < NARROW
-  ) {
-    document.body.classList.add("atlas-toc-collapsed");
-  }
-  if (!document.querySelector(".atlas-toc-toggle")) {
-    const btn = document.createElement("button");
-    btn.className = "atlas-toc-toggle";
-    btn.setAttribute("aria-label", "Toggle table of contents");
-    btn.setAttribute("title", "Show/hide table of contents");
-    const render = () => {
-      btn.textContent = document.body.classList.contains("atlas-toc-collapsed")
-        ? "☰"
-        : "×";
-    };
-    btn.addEventListener("click", () => {
-      document.body.classList.toggle("atlas-toc-collapsed");
-      document.body.dataset.atlasTocUserChose = "1";
-      render();
-    });
-    render();
-    document.body.appendChild(btn);
-  }
+plotSettings = html`<details class="cr-plot-settings">
+  <summary>Plot settings</summary>
+  <div class="cr-plot-settings__panel">
+    ${Inputs.bind(Inputs.range([8, 20], { step: 1, label: "Plot text size" }), viewof plotTextSize)}
+    ${Inputs.bind(Inputs.toggle({ label: "Bold plot text" }), viewof plotTextBold)}
+    ${Inputs.bind(Inputs.range([0.5, 4], { step: 0.5, label: "Line / point size" }), viewof plotLineWidth)}
+    ${attachTooltip(
+      Inputs.bind(Inputs.select([2, 3, 4], { label: "Facet columns" }), viewof facetCols),
+      "Number of admin1 panels per row in faceted plots. Higher = narrower individual panels; switch to 2 if labels get cramped, 4 if you want a denser grid.",
+    )}
+  </div>
+</details>`;
+
+// Instant CSS tooltip: an ⓘ after the input's label, bubble on hover/focus.
+function attachTooltip(inputEl, tipText) {
+  inputEl.querySelector("label")?.appendChild(html`<span class="cr-tooltip-wrap">
+    <span class="cr-tooltip-icon" aria-label="${tipText}" title="${tipText}">ⓘ</span>
+    <span class="cr-tooltip-bubble" role="tooltip">${tipText}</span>
+  </span>`);
+  return inputEl;
 }
 ```
 
@@ -390,93 +262,83 @@ document.documentElement.style.setProperty(
     margin: 0;
   }
 
-  /* Plot text-size slider lives at the bottom of the floating
-     "In this notebook" TOC (.atlas-toc). The CSS variable below is read
-     by the SVG text rule and updated reactively by the slider. */
-  .atlas-toc-extras {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(0, 0, 0, 0.1);
-    font-size: 11px;
+  /* Plot settings dropdown in the sticky selector bar. The panel floats
+     over the page so opening it doesn't push the content down. */
+  .cr-plot-settings {
+    position: relative;
+    align-self: flex-end;
   }
-  .atlas-toc-extras-heading {
-    font-size: 10px;
-    font-weight: 698;
-    text-transform: uppercase;
-    color: #331;
-    margin-bottom: 4px;
+  .cr-plot-settings > summary {
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    list-style: none;
   }
-  .atlas-toc-extras form {
-    font-size: 11px;
-    min-height: 0;
-    margin: 0;
-  }
-  .atlas-toc-extras form > label {
-    font-size: 10.5px;
-  }
-  .atlas-toc-extras input[type="range"] {
-    width: 100%;
-  }
-  /* Hide the number-input value display next to Inputs.range — the
-     slider alone is enough in the cramped sidebar (Pete: "the number
-     box is not needed"). */
-  .atlas-toc-extras form input[type="number"] {
+  .cr-plot-settings > summary::-webkit-details-marker {
     display: none;
   }
-  /* Override toc.ojs's 78vh cap and hide the scrollbar visually.
-     Content is still scrollable on tiny viewports, just without the
-     chrome — Pete flagged the visible bar as an unwanted appearance. */
-  .atlas-toc {
-    max-height: 92vh;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    transition: opacity 0.15s ease-out, transform 0.15s ease-out;
+  .cr-plot-settings > summary::after {
+    content: " ▾";
   }
-  .atlas-toc::-webkit-scrollbar {
+  .cr-plot-settings__panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    width: 280px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    font-size: 12px;
+    z-index: 1030;
+  }
+  .cr-plot-settings__panel form {
+    margin: 0 0 6px;
+  }
+  .cr-plot-settings__panel input[type="range"] {
+    width: 100%;
+  }
+  /* The slider alone is enough; hide Inputs.range's number box. */
+  .cr-plot-settings__panel form input[type="number"] {
     display: none;
   }
 
-  /* Toggle button for the floating TOC. Sits in the top-LEFT corner
-     (same side as the TOC itself) — when the TOC is open the button
-     overlays its top-right corner like a close button; when
-     collapsed the button sits where the panel used to be. JS sets
-     the initial state based on viewport width (collapsed below
-     1480 px so the TOC doesn't overlap the content column when
-     zoomed in or in narrow windows); once the user clicks, their
-     choice sticks. */
-  .atlas-toc-toggle {
-    position: fixed;
-    top: 80px;
-    left: 24px;
-    width: 28px;
-    height: 28px;
-    border: 1px solid rgba(0, 0, 0, 0.18);
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.96);
-    color: #442;
-    cursor: pointer;
-    font-size: 15px;
-    line-height: 1;
-    z-index: 12; /* above .atlas-toc (z-index: 10) */
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-    padding: 0;
+  .cr-tooltip-wrap {
+    position: relative;
+    display: inline-block;
+    margin-left: 4px;
   }
-  .atlas-toc-toggle:hover {
-    color: #d2a017;
-    border-color: rgba(210, 160, 23, 0.5);
+  .cr-tooltip-icon {
+    cursor: help;
+    color: #2563eb;
+    font-size: 1.05em;
   }
-  /* When TOC is open, add a touch of top padding so the heading
-     "IN THIS NOTEBOOK" clears the toggle button overlaid on it. */
-  body:not(.atlas-toc-collapsed) .atlas-toc {
-    padding-top: 36px;
-  }
-  body.atlas-toc-collapsed .atlas-toc {
+  .cr-tooltip-bubble {
+    visibility: hidden;
     opacity: 0;
-    transform: translateX(-20px);
+    transition: opacity 0.08s ease-out;
+    position: absolute;
+    top: 130%;
+    right: 0;
+    width: 240px;
+    max-width: 60vw;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background: #1f2937;
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.45;
+    z-index: 1050;
     pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  .cr-tooltip-wrap:hover .cr-tooltip-bubble,
+  .cr-tooltip-wrap:focus-within .cr-tooltip-bubble {
+    visibility: visible;
+    opacity: 1;
   }
 
   /* Slider- and toggle-controlled font-size and font-weight for every
@@ -710,6 +572,12 @@ document.documentElement.style.setProperty(
     margin-bottom: 1rem;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   }
+  /* On phones the bar fills half the screen and would sit under the sticky mobile TOC. */
+  @media (max-width: 767.98px) {
+    .global-admin-selectors {
+      position: static;
+    }
+  }
 
   /* Disable Quarto's headroom hide-on-scroll so navbar stays pinned. */
   header#quarto-header.headroom--unpinned,
@@ -864,7 +732,7 @@ document.documentElement.style.setProperty(
 ```{ojs}
 globalA0 = renderA0Multi({ maxSelections: 1, requireAtLeastOne: true });
 globalA1 = renderA1Multi({ maxSelections: 9 });
-inputTemplate()([globalA0, globalA1]);
+inputTemplate()([globalA0, globalA1, includeAdmin0Control, plotSettings]);
 ```
 
 :::
@@ -3895,7 +3763,7 @@ loaderDiv("plotHazardExposure");
 
 {{< prose methods-caveats level=2 >}}
 
-# `{ojs} dataSourcesHeading` {#data-sources}
+# [Data Sources]{.nb-i18n lang="en"}[Sources de données]{.nb-i18n lang="fr"} {#data-sources}
 
 <div id="datasets"></div>
 
@@ -3921,6 +3789,8 @@ loaderDiv("plotHazardExposure");
 ![CGIAR Climate Action](/images/cgiar-climate-action.png){width=1}
 ![Alliance Bioversity & CIAT](/images/alliance-bioversity-ciat.jpeg){width=1}
 :::
+
+# Appendix {#appendix .hidden .unlisted}
 
 ::: {.hidden}
 
@@ -4279,9 +4149,6 @@ paletteSelector = ({ value = "BuRd", label = "Palette" } = {}) =>
   });
 ```
 
-```{ojs}
-dataSourcesHeading = nbText.general.methods.dataSourcesTitle;
-```
 
 ```{ojs}
 adminNames = await FileAttachment("/data/shared/atlas_countries.json").json();
