@@ -9,14 +9,13 @@ include-in-header: _head.html
 import { downloadCsvButton, makeTooltipLabel } from "/helpers/uiComponents.ojs";
 
 import {
-  cleanAdminInput_SQL,
   loaderContent,
   loaderDiv,
   multiLineText,
   setLoaderStage,
 } from "/notebooks/climateRationale/climate_rationale.ojs";
 
-import { patchWindowsCache } from "/helpers/sql.js";
+import { createSqlBindings, patchWindowsCache } from "/helpers/sql.js";
 
 import { filterableDataTable as dataTable } from "/components/atlasTable.ojs";
 
@@ -4364,6 +4363,7 @@ dbFutureHive = {
 
 ```{ojs}
 gdp_plotData = {
+  const bind = createSqlBindings();
   const resp = await dbGdp.query(`
     SELECT iso3,
       sector,
@@ -4377,14 +4377,15 @@ gdp_plotData = {
         ) * 100 AS pct_of_total,
         'USD-constant-2015' AS unit
     FROM a0_gdp
-    WHERE ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 in ${sqlList(admin0Iso3)}`}
+    WHERE iso3 IN (${bind.list(admin0Iso3)})
     AND sector != 'total'
     AND year = 2022
-  `)
+  `, bind.params)
   return resp
 }
 
 landuse_plotData = {
+  const bind = createSqlBindings();
   const resp = await dbLanduse.query(`
     SELECT iso3,
       sub_group,
@@ -4397,15 +4398,16 @@ landuse_plotData = {
         ) * 100 as ha_pct,
        'hectares' AS unit
     FROM a0_landuse
-    WHERE ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 in ${sqlList(admin0Iso3)}`}
+    WHERE iso3 IN (${bind.list(admin0Iso3)})
     AND year = 2021
-  `)
+  `, bind.params)
   return resp
 }
 ```
 
 ```{ojs}
 pov_plotData = {
+  const bind = createSqlBindings();
   const resp = await dbPov.query(`
     SELECT
       p.iso3,
@@ -4428,12 +4430,12 @@ pov_plotData = {
         ('not_poverty')
     ) AS g(group_name)
     WHERE 1=1
-    AND ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 in ${sqlList(admin0Iso3)}`}
+    AND iso3 IN (${bind.list(admin0Iso3)})
     AND (
-     admin1_name in ${sqlList(admin1NamesClean)}
+     admin1_name IN (${bind.list(admin1Names)})
      OR admin1_name IS NULL
     )
-  `);
+  `, bind.params);
 
   return withAdminName(resp)
 }
@@ -4441,6 +4443,7 @@ pov_plotData = {
 
 ```{ojs}
 exposure_plotData = {
+  const bind = createSqlBindings();
   const resp = await dbExposure.query(`
   SELECT
     iso3,
@@ -4451,12 +4454,12 @@ exposure_plotData = {
     2020 AS value_year
   FROM exposure
     WHERE 1=1
-    AND ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 in ${sqlList(admin0Iso3)}`}
+    AND iso3 IN (${bind.list(admin0Iso3)})
     AND (
-     admin1_name in ${sqlList(admin1NamesClean)}
+     admin1_name IN (${bind.list(admin1Names)})
      OR admin1_name IS NULL
     )
-  `);
+  `, bind.params);
   const cropData = resp.map((row) => {
     const category = cropCategoryMap.get(row.crop) || "other";
     return { ...row, category };
@@ -4563,15 +4566,16 @@ productionAvailableYears = {
 // variables.
 productionTrends_raw = {
   if (!admin0Iso3.length) return [];
+  const bind = createSqlBindings();
   const resp = await dbProductionTrends.query(`
     SELECT iso3, item_code, commodity, commodity_group, type,
            parent_raw, parent_raw_item_code, commodity_class,
            variable, year, value
     FROM production_timeseries
-    WHERE ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 IN ${sqlList(admin0Iso3)}`}
+    WHERE iso3 IN (${bind.list(admin0Iso3)})
       AND value IS NOT NULL
     ORDER BY iso3, commodity_group, commodity, variable, year
-  `);
+  `, bind.params);
   return withAdminName(resp);
 }
 
@@ -5101,7 +5105,6 @@ hazardExposure_plotData;
 ```{ojs}
 admin0Iso3 = admin0Select.map((d) => d.iso3);
 admin1Names = admin1Select.map((d) => d.admin1_name);
-admin1NamesClean = admin1Select.map((d) => cleanAdminInput_SQL(d.admin1_name));
 ```
 
 #### Climate data
