@@ -1,0 +1,11 @@
+---
+title: Estimation des tendances (registre observationnel)
+---
+
+Les tendances dans le registre observationnel (section Changements récents) sont estimées de manière **non paramétrique**. Le test de **Mann-Kendall** ([Mann, 1945](https://doi.org/10.2307/1907187) ; Kendall, 1975, *Rank Correlation Methods*) est utilisé pour tester l'hypothèse nulle d'absence de tendance monotone ; l'estimateur de **Theil-Sen** ([Theil, 1950](https://doi.org/10.1007/978-94-011-2546-8_20) ; [Sen, 1968](https://doi.org/10.1080/01621459.1968.10480934)) est utilisé pour la pente. Un intervalle de confiance à 95 % sur la pente suit la formulation rangée de Hollander–Wolfe. Lorsque l'autocorrélation de lag-1 des **résidus dé-tendancés** dépasse 0,1, un **pré-blanchiment sans tendance** ([Yue et al., 2002](https://doi.org/10.1002/hyp.1095)) est appliqué avant l'étape Mann-Kendall pour éviter une significativité gonflée — le badge au-dessus du graphique le signale lorsque c'est le cas. La significativité statistique est rapportée au **seuil de 5 %**.
+
+Les énoncés de confiance suivent le **[langage calibré du GIEC AR6](https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf)** : *confiance élevée* correspond à une tendance statistiquement significative ; les tendances non significatives sont rapportées explicitement comme *preuves insuffisantes pour détecter une tendance*, car sur un registre d'environ 45 ans, la variabilité interne peut masquer des changements forcés modestes — en particulier pour les précipitations.
+
+La différence entre deux normales 30 ans adjacentes n'est **pas** une tendance — les fenêtres se chevauchent de 20 ans ; nous rapportons à la place la pente sur le registre complet.
+
+**SPEI.** La pente par décennie est supprimée pour le SPEI car un score z par décennie n'a pas de sens physique. Seule la p-value de Mann-Kendall est rapportée pour le SPEI comme signal de détection de tendance ; une refonte fondée sur la fréquence des mois secs est à venir (Phase 2). L'IC à 95 % sur la pente reflète l'incertitude d'échantillonnage de la pente compte tenu des valeurs observées ; il **n'inclut pas** l'incertitude observationnelle sur ces valeurs (voir sous-section suivante).

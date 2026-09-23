@@ -1,0 +1,5 @@
+---
+title: Caveats and limitations
+---
+
+All climate values shown in this notebook — including the historical scenario — are model output, not observations. The 1995–2014 historical run reflects each GCM's own daily variability; year-by-year features (e.g. the 1997–98 El Niño signal) are not necessarily reproduced. Where finer-resolution observational records exist (CHIRPS for precipitation, CHIRTS for temperature), they may differ from the NEX-GDDP-CMIP6 hindcast at the subnational scale. The ensemble mean and min–max ribbon represent inter-model spread, not a probabilistic confidence interval. Hazard severity thresholds vary by hazard index — only the precipitation (PTOT-L / PTOT-G) and crop-heat (NTxS) thresholds become crop-specific (in Ecocrop mode); dry-day count (NDWS), waterlog count (NDWL0) and livestock heat (THI-max) remain generic across all modes. See Methods → Hazard Exposure for the per-index thresholds and the Ecocrop-vs-generic distinction. They assume a single seasonal window per pixel; multi-crop regions are approximated. All admin1 values are spatial means over the polygon and mask out water bodies but not other excluded land uses.

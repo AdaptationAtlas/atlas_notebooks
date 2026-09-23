@@ -1,0 +1,5 @@
+---
+title: National Production Trends
+---
+
+National crop, livestock, and trade production trends from FAOSTAT, with the year axis spanning 1961 to the most recent release for production / yield / value variables; trade variables (Export / Import) typically have shorter coverage (often starting in the 1970s-80s depending on country reporting), and the year slider automatically clamps to the data window available for the active variable. Commodities shown are those representing at least 0.25 % of the country's gross production value (PPP I$) averaged over the last 5 years; less-significant commodities are excluded. Variables span value of production, physical output, yield, and import / export quantities + values. When viewing a monetary trade variable (Export value or Import value, in current or constant US$), an "Include byproducts" toggle rolls processed forms (e.g. cocoa butter + paste + powder, raisins, refined sugar) up into their parent commodity group — the toggle is hidden for variables where byproducts don't apply.
