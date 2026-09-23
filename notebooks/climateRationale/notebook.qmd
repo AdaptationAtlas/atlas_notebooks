@@ -21,6 +21,8 @@ import { createSqlBindings, patchWindowsCache } from "/helpers/sql.js";
 
 import { atlasTable } from "/helpers/atlasTable.ojs";
 
+import { treemapFacets } from "/helpers/treemap.ojs";
+
 import { getAdminBoundaries } from "/components/_atlasBoundaries.ojs";
 
 import {
@@ -5130,51 +5132,6 @@ exposureBars_keyFacts = function () {
 ```
 
 ```{ojs}
-// Shared helpers for the tree-map views.
-//   treemapTextColor — picks "#000" or "#fff" based on the cell's
-//     fill colour (WCAG-style relative luminance). White text on dark
-//     cells, black on light cells. OEC-style high-viz.
-//   treemapTextLayout — given a box's pixel size and the label/value
-//     character counts, returns the largest font size that fits the
-//     label horizontally + leaves room for the value below. Returns
-//     showLabel/showValue flags + labelSize/valueSize in px. Caps at
-//     plotTextSize + 4 so the sidebar slider still has some influence.
-treemapTextColor = (bg) => {
-  const rgb = d3.color(bg).rgb();
-  const f = (c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  const L = 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b);
-  return L > 0.55 ? "#000" : "#fff";
-};
-
-treemapTextLayout = (w, h, labelLen, valueLen, maxBase) => {
-  const padX = 12;
-  const padY = 6;
-  const availW = Math.max(0, w - padX);
-  const availH = Math.max(0, h - padY);
-  if (availW < 18 || availH < 12) {
-    return { showLabel: false, showValue: false, labelSize: 0, valueSize: 0 };
-  }
-  const charW = 0.55; // approx em-width of a Latin glyph
-  const fitW = (txtLen) => availW / Math.max(1, txtLen * charW);
-  let labelSize = Math.min(fitW(labelLen), availH * 0.55, maxBase);
-  let valueSize = Math.min(fitW(valueLen), labelSize * 0.85);
-  const MIN = 6.5;
-  const showLabel = labelSize >= MIN;
-  const totalNeeded = labelSize * 1.3 + valueSize * 1.2;
-  const showValue = showLabel && valueSize >= MIN && totalNeeded <= availH;
-  return {
-    showLabel,
-    showValue,
-    labelSize: Math.round(labelSize * 10) / 10,
-    valueSize: Math.round(valueSize * 10) / 10,
-  };
-};
-```
-
-```{ojs}
 // Tree-map alternative view for the Subnational Ag Production section.
 // Reuses exposure_plotData — same aggregation logic as
 // exposureBars_keyFacts (when prod_type is null, sums to category
@@ -5216,129 +5173,15 @@ treemap_agProduction = () => {
   rows = rows.filter((d) => Number(d.value) > 0);
   if (rows.length === 0) return noDataPlaceholder();
 
-  const admins = [...new Set(rows.map((d) => d.adminName))];
-  const cols = Math.min(facetCols, admins.length);
-  const gap = 12;
-  const cellW = Math.floor((width - gap * (cols - 1)) / cols);
-  const cellH = 280;
-  const headerH = 22;
-  const innerH = cellH - headerH;
-
-  // Categorical colour by crop (matches the new bars-view encoding and
-  // the National Production Trends line plot). paletteAgProd is now a
-  // categorical palette name — shared with paletteProduction so both
-  // production sections offer the same dropdown options.
-  const cropsForColor = [...new Set(rows.map((d) => d.crop))];
-  const paletteColorsAgProd =
-    categoricalPaletteMap[paletteAgProd] || categoricalPaletteMap.Tableau10;
-  const colorRangeAgProd =
-    cropsForColor.length <= paletteColorsAgProd.length
-      ? cropsForColor.map((_, i) => paletteColorsAgProd[i])
-      : d3.quantize(
-          d3.piecewise(d3.interpolateRgb.gamma(2.2), paletteColorsAgProd),
-          cropsForColor.length,
-        );
-  const colorByCrop = new Map(
-    cropsForColor.map((c, i) => [c, colorRangeAgProd[i]]),
-  );
-  const colorOf = (crop) => colorByCrop.get(crop) || "#999";
-
-  const fmtUSD = formatUSD();
-
-  const buildOne = (admin) => {
-    const adminRows = rows.filter((d) => d.adminName === admin);
-    const root = d3
-      .hierarchy({ children: adminRows })
-      .sum((d) => d.value)
-      .sort((a, b) => b.value - a.value);
-    d3
-      .treemap()
-      .size([cellW, innerH])
-      .paddingInner(2)(root);
-
-    // Build SVG content via the `svg` template tag so children of
-    // <svg> are created in the SVG namespace (htl's `html` tag would
-    // create HTML <g>/<rect>/<text> nodes that browsers refuse to
-    // render inside an SVG — the "tree map produces nothing" symptom).
-    const leafEls = root.leaves().map((leaf) => {
-      const w = leaf.x1 - leaf.x0;
-      const h = leaf.y1 - leaf.y0;
-      const fillColor = colorOf(leaf.data.crop);
-      const label =
-        _lang(cropTranslations[leaf.data.crop]) || leaf.data.crop;
-      const valueText = fmtUSD(leaf.data.value);
-      // Admin name in the tooltip so the user knows which panel the
-      // hovered cell belongs to (especially useful when boxes are
-      // narrow and labels are clipped).
-      const tipText = `${admin} — ${label}: ${valueText}`;
-      // Auto-contrast text against the cell's fill (white on dark,
-      // black on light). Halo is the inverse for sharpness.
-      const textFill = treemapTextColor(fillColor);
-      const haloFill = textFill === "#fff" ? "#000" : "#fff";
-      // Dynamic font size: fits the label horizontally + leaves room
-      // for the value line. Caps at plotTextSize + 4 so the sidebar
-      // slider still has some effect.
-      const layout = treemapTextLayout(
-        w,
-        h,
-        label.length,
-        valueText.length,
-        plotTextSize + 4,
-      );
-      return svg`<g transform="translate(${leaf.x0}, ${leaf.y0})">
-        <rect
-          class="cr-treemap-cell"
-          data-tip="${tipText}"
-          width="${w}"
-          height="${h}"
-          fill="${fillColor}"
-          stroke="#999"
-          stroke-width="0.75"
-        ><title>${tipText}</title></rect>
-        ${
-          layout.showLabel
-            ? svg`<text
-                x="6"
-                y="${layout.labelSize + 2}"
-                fill="${textFill}"
-                stroke="${haloFill}"
-                stroke-width="${Math.max(0.8, layout.labelSize * 0.12)}"
-                stroke-opacity="0.6"
-                paint-order="stroke"
-                stroke-linejoin="round"
-                style="font-size: ${layout.labelSize}px !important; pointer-events: none;"
-              >${label}</text>`
-            : ""
-        }
-        ${
-          layout.showValue
-            ? svg`<text
-                x="6"
-                y="${layout.labelSize + 2 + layout.valueSize + 3}"
-                fill="${textFill}"
-                stroke="${haloFill}"
-                stroke-width="${Math.max(0.7, layout.valueSize * 0.1)}"
-                stroke-opacity="0.5"
-                paint-order="stroke"
-                stroke-linejoin="round"
-                style="font-size: ${layout.valueSize}px !important; pointer-events: none;"
-              >${valueText}</text>`
-            : ""
-        }
-      </g>`;
-    });
-
-    const svgEl = svg`<svg width="${cellW}" height="${innerH}" style="display: block; background: #fafafa;">
-      ${leafEls}
-    </svg>`;
-
-    return html`<div style="display: inline-block; vertical-align: top;">
-      <div style="font-size: 11px; color: #444; text-align: center; height: ${headerH}px; line-height: ${headerH}px;">
-        ${admin}
-      </div>
-      ${svgEl}
-    </div>`;
-  };
+  const chart = treemapFacets(rows, {
+    key: (d) => d.crop,
+    label: (d) => _lang(cropTranslations[d.crop]) || d.crop,
+    format: formatUSD(),
+    palette: categoricalPaletteMap[paletteAgProd] || categoricalPaletteMap.Tableau10,
+    columns: facetCols,
+    width,
+    maxTextSize: plotTextSize + 4,
+  });
 
   const caption = multiLineText(
     [
@@ -5349,36 +5192,11 @@ treemap_agProduction = () => {
     "atlasFigCaption",
   );
 
-  const treemapGrid = html`<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: ${gap}px;">
-      ${admins.map(buildOne)}
-    </div>`;
-  const wrap = html`<div>
+  return html`<div>
     <h2 style="font-size: 1.05rem; font-weight: 600; margin: 0 0 0.4rem;">Agricultural Production</h2>
-    <div class="cr-treemap-tip" role="tooltip"></div>
-    ${treemapGrid}
-    ${captionDetails(caption, undefined, downloadButtons(treemapGrid, { filename: "agProductionBySector_treemap", data: exposure_plotData }))}
+    ${chart}
+    ${captionDetails(caption, undefined, downloadButtons(chart, { filename: "agProductionBySector_treemap", data: exposure_plotData }))}
   </div>`;
-
-  // Custom hover tooltip — faster than the browser's native <title>
-  // delay. The <title> element stays on each <rect> as an a11y/SR
-  // fallback. One shared tooltip div, repositioned on mousemove.
-  const tipEl = wrap.querySelector(".cr-treemap-tip");
-  wrap.querySelectorAll(".cr-treemap-cell").forEach((r) => {
-    const tipText = r.getAttribute("data-tip");
-    r.addEventListener("mouseenter", () => {
-      tipEl.textContent = tipText;
-      tipEl.style.display = "block";
-    });
-    r.addEventListener("mousemove", (e) => {
-      tipEl.style.left = `${e.clientX + 14}px`;
-      tipEl.style.top = `${e.clientY + 14}px`;
-    });
-    r.addEventListener("mouseleave", () => {
-      tipEl.style.display = "none";
-    });
-  });
-
-  return wrap;
 };
 ```
 
@@ -5932,177 +5750,39 @@ treemap_productionTrends = () => {
   if (snapshot.length === 0) return noDataPlaceholder();
 
   // Unit label for tooltips and the on-box value text.
-  const yUnit =
-    productionVar.id === "yield"
-      ? "kg / ha"
-      : productionVar.id === "production"
-        ? "tonnes"
-        : productionVar.id === "export_quantity"
-          ? "tonnes"
-          : productionVar.id === "import_quantity"
-            ? "tonnes"
-            : productionVar.id === "vop_intd15"
-              ? "Int$"
-              : "US$";
+  const yUnit = {
+    yield: "kg / ha",
+    production: "tonnes",
+    export_quantity: "tonnes",
+    import_quantity: "tonnes",
+    vop_intd15: "Int$",
+  }[productionVar.id] ?? "US$";
+  const fmtVal = (v) => `${formatNumCompactShort()(v)} ${yUnit}`;
 
-  const admins = [...new Set(snapshot.map((d) => d.adminName))];
-  const commoditiesInPlot = [...new Set(snapshot.map((d) => d.commodity))];
-  const paletteColors =
-    categoricalPaletteMap[paletteProduction] ||
-    categoricalPaletteMap.Tableau10;
-  const N = commoditiesInPlot.length;
-  const colorRange =
-    N <= paletteColors.length
-      ? commoditiesInPlot.map((_, i) => paletteColors[i])
-      : d3.quantize(
-          d3.piecewise(d3.interpolateRgb.gamma(2.2), paletteColors),
-          N,
-        );
-  const colorByCommodity = new Map(
-    commoditiesInPlot.map((c, i) => [c, colorRange[i]]),
-  );
-
-  const cols = Math.min(facetCols, admins.length);
-  const gap = 12;
-  const cellW = Math.floor((width - gap * (cols - 1)) / cols);
-  const cellH = 280;
-  const headerH = 22;
-  const innerH = cellH - headerH;
-
-  const fmtVal = (v) =>
-    `${formatNumCompactShort()(v)} ${yUnit}`;
-
-  const buildOne = (admin) => {
-    const adminRows = snapshot.filter((d) => d.adminName === admin);
-    const root = d3
-      .hierarchy({ children: adminRows })
-      .sum((d) => d.value)
-      .sort((a, b) => b.value - a.value);
-    d3.treemap().size([cellW, innerH]).paddingInner(2)(root);
-
-    const leafEls = root.leaves().map((leaf) => {
-      const w = leaf.x1 - leaf.x0;
-      const h = leaf.y1 - leaf.y0;
-      const label = leaf.data.commodity;
-      const valueText = fmtVal(leaf.data.value);
-      const fillColor = colorByCommodity.get(label);
-      // Split the box into raw (bottom, full opacity) + processed
-      // (top, 55% opacity) when the rollup is active and processed
-      // is non-zero. The processed slice sits on top to match the
-      // stacked-bar convention (secondary stratum above primary).
-      const isSplit =
-        leaf.data.isRollup && (leaf.data.value_processed ?? 0) > 0;
-      const rawFrac = isSplit
-        ? Math.max(0, Math.min(1, leaf.data.value_raw / leaf.data.value))
-        : 1;
-      const procH = isSplit ? h * (1 - rawFrac) : 0;
-      const rawH = h - procH;
-      // Tooltip — multi-line when the split is active so users can see
-      // exactly which FAOSTAT items are summed into raw + processed.
-      // Raw item list is suppressed when the single raw item is named
-      // the same as the rolled-up group (common case).
-      const rawItems = leaf.data.rawItems ?? [];
-      const procItems = leaf.data.processedItems ?? [];
-      const showRawList =
-        rawItems.length > 0 &&
-        !(rawItems.length === 1 && rawItems[0] === label);
-      const tipText = isSplit
-        ? [
-            `${admin} — ${label} (${leaf.data.year}): ${valueText}`,
-            `Raw: ${fmtVal(leaf.data.value_raw)}` +
-              (showRawList ? ` (${rawItems.join(", ")})` : ""),
-            `Byproducts: ${fmtVal(leaf.data.value_processed)}` +
-              (procItems.length > 0 ? ` (${procItems.join(", ")})` : ""),
-          ].join("\n")
-        : `${admin} — ${label} (${leaf.data.year}): ${valueText}`;
-      const textFill = treemapTextColor(fillColor);
-      const haloFill = textFill === "#fff" ? "#000" : "#fff";
-      const layout = treemapTextLayout(
-        w,
-        h,
-        label.length,
-        valueText.length,
-        plotTextSize + 4,
-      );
-      return svg`<g transform="translate(${leaf.x0}, ${leaf.y0})">
-        ${
-          isSplit
-            ? svg`<g>
-                <rect
-                  width="${w}"
-                  height="${procH}"
-                  fill="${fillColor}"
-                  fill-opacity="0.55"
-                  stroke="none"
-                ></rect>
-                <rect
-                  width="${w}"
-                  height="${rawH}"
-                  y="${procH}"
-                  fill="${fillColor}"
-                  stroke="none"
-                ></rect>
-                <line
-                  x1="0" x2="${w}"
-                  y1="${procH}" y2="${procH}"
-                  stroke="#fff" stroke-width="0.6"
-                  stroke-dasharray="2,2"
-                  opacity="0.85"
-                ></line>
-              </g>`
-            : ""
-        }
-        <rect
-          class="cr-treemap-cell"
-          data-tip="${tipText}"
-          width="${w}"
-          height="${h}"
-          fill="${isSplit ? "transparent" : fillColor}"
-          stroke="#999"
-          stroke-width="0.75"
-        ><title>${tipText}</title></rect>
-        ${
-          layout.showLabel
-            ? svg`<text
-                x="6"
-                y="${layout.labelSize + 2}"
-                fill="${textFill}"
-                stroke="${haloFill}"
-                stroke-width="${Math.max(0.8, layout.labelSize * 0.12)}"
-                stroke-opacity="0.6"
-                paint-order="stroke"
-                stroke-linejoin="round"
-                style="font-size: ${layout.labelSize}px !important; pointer-events: none;"
-              >${label}</text>`
-            : ""
-        }
-        ${
-          layout.showValue
-            ? svg`<text
-                x="6"
-                y="${layout.labelSize + 2 + layout.valueSize + 3}"
-                fill="${textFill}"
-                stroke="${haloFill}"
-                stroke-width="${Math.max(0.7, layout.valueSize * 0.1)}"
-                stroke-opacity="0.5"
-                paint-order="stroke"
-                stroke-linejoin="round"
-                style="font-size: ${layout.valueSize}px !important; pointer-events: none;"
-              >${valueText}</text>`
-            : ""
-        }
-      </g>`;
-    });
-
-    return html`<div style="display: inline-block; vertical-align: top;">
-      <div style="font-size: 11px; color: #444; text-align: center; height: ${headerH}px; line-height: ${headerH}px;">
-        ${admin} — ${yEnd}
-      </div>
-      ${svg`<svg width="${cellW}" height="${innerH}" style="display: block; background: #fafafa;">
-        ${leafEls}
-      </svg>`}
-    </div>`;
-  };
+  const chart = treemapFacets(snapshot, {
+    key: (d) => d.commodity,
+    format: fmtVal,
+    palette: categoricalPaletteMap[paletteProduction] || categoricalPaletteMap.Tableau10,
+    header: (f) => `${f} — ${yEnd}`,
+    // Byproduct rollups draw two-tone: raw commodity below, processed forms above.
+    split: (d) => (d.isRollup && (d.value_processed ?? 0) > 0
+      ? Math.max(0, Math.min(1, d.value_raw / d.value))
+      : null),
+    tip: (d, f, share) => {
+      const head = `${f} — ${d.commodity} (${d.year}): ${fmtVal(d.value)} · ${(share * 100).toFixed(1)}%`;
+      if (!(d.isRollup && (d.value_processed ?? 0) > 0)) return head;
+      const rawItems = d.rawItems ?? [], procItems = d.processedItems ?? [];
+      const showRaw = rawItems.length > 0 && !(rawItems.length === 1 && rawItems[0] === d.commodity);
+      return [
+        head,
+        `Raw: ${fmtVal(d.value_raw)}` + (showRaw ? ` (${rawItems.join(", ")})` : ""),
+        `Byproducts: ${fmtVal(d.value_processed)}` + (procItems.length ? ` (${procItems.join(", ")})` : ""),
+      ].join("\n");
+    },
+    columns: facetCols,
+    width,
+    maxTextSize: plotTextSize + 4,
+  });
 
   const isMonetaryTrade = productionByproductsCapableVars.has(productionVar.id);
   const rollupActive = productionIncludeByproducts && isMonetaryTrade;
@@ -6123,36 +5803,13 @@ treemap_productionTrends = () => {
     "atlasFigCaption",
   );
 
-  const treemapGrid = html`<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: ${gap}px;">
-      ${admins.map(buildOne)}
-    </div>`;
-  const wrap = html`<div>
+  return html`<div>
     <h2 style="font-size: 1.05rem; font-weight: 600; margin: 0 0 0.4rem;">${productionVar.label} — ${yEnd}</h2>
     ${productionTradeDataCaveat()}
     ${productionByproductsLegend()}
-    <div class="cr-treemap-tip" role="tooltip" style="white-space: pre-line; max-width: 360px; word-wrap: break-word; line-height: 1.35;"></div>
-    ${treemapGrid}
-    ${captionDetails(caption, undefined, downloadButtons(treemapGrid, { filename: "productionTrends_treemap", data: productionTrends_data }))}
+    ${chart}
+    ${captionDetails(caption, undefined, downloadButtons(chart, { filename: "productionTrends_treemap", data: productionTrends_data }))}
   </div>`;
-
-  // Custom hover tooltip — same pattern as treemap_agProduction.
-  const tipEl = wrap.querySelector(".cr-treemap-tip");
-  wrap.querySelectorAll(".cr-treemap-cell").forEach((r) => {
-    const tipText = r.getAttribute("data-tip");
-    r.addEventListener("mouseenter", () => {
-      tipEl.textContent = tipText;
-      tipEl.style.display = "block";
-    });
-    r.addEventListener("mousemove", (e) => {
-      tipEl.style.left = `${e.clientX + 14}px`;
-      tipEl.style.top = `${e.clientY + 14}px`;
-    });
-    r.addEventListener("mouseleave", () => {
-      tipEl.style.display = "none";
-    });
-  });
-
-  return wrap;
 };
 ```
 
