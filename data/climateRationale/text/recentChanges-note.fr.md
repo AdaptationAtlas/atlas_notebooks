@@ -1,0 +1,5 @@
+---
+title: Ce que montre cette section
+---
+
+Cette section utilise le registre **observationnel** — [CHIRPS v3](https://www.chc.ucsb.edu/data/chirps) pour les précipitations (1981–aujourd'hui) et [CHIRTS-ERA5](https://www.chc.ucsb.edu/data/chirtsdaily) pour la température de l'air (1980–aujourd'hui) — pour caractériser le changement climatique qui s'est *déjà produit* en Afrique. Les valeurs sont rapportées par rapport à la **norme climatologique standard OMM 1991–2020**. Voir [Méthodes → sources des données climatiques](#methods-climate-data) pour les produits sous-jacents, [Méthodes → estimation des tendances](#methods-trend-estimation) et [Méthodes → incertitude observationnelle](#methods-observational-uncertainty) pour les statistiques de tendance et les bandes d'incertitude, [Sources de données](#data-sources) pour les entrées canoniques de jeux de données, et [Pourquoi deux jeux de données ?](#whyTwoDatasets) pour expliquer en quoi cela diffère de la vue Projections Futures ci-dessous.
