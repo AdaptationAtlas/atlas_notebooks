@@ -86,6 +86,9 @@ Audience: Kenya county/national policymakers (non-coders). Standalone notebook: 
   the Bill & Melinda Gates Foundation logo (`gates-foundation-logo.svg`, PNG, or any visual emblem) be
   mounted or rendered anywhere on the platform (header, hero, partner grid, cards, or footer). Philanthropic/grant
   support may only be acknowledged in plain text attribution where legally required, but NEVER with a visual logo.
+- **Year Range Bar Slider (D59, Rule Lock):** All year range filters across the entire notebook MUST use the
+  dual-handle bar slider (`dualRangeSlider([min, max], ...)`) with min/max draggable handles, range badge, and
+  snap reset. NEVER use two separate number input boxes for year selection anywhere in the application.
 
 ## Working rhythm
 Commit on `dev/KE-enso-explorer` (factual subject + why-body; end with
