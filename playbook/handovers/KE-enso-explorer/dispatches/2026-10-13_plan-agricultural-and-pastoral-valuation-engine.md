@@ -1,11 +1,41 @@
 # Implementation Plan & Specification: Interactive Agricultural & Pastoral Economic Valuation Engine (Sections 1.1 & 1.2)
 
 **From:** KE-ENSO notebook session, 2026-10-13 · **To:** Pete Steward · **Branch:** `dev/KE-enso-explorer`  
-**Target Milestone:** Section 1.2 Rebuild & Participatory Valuation · **Related Decisions:** D16, D58, D60, D61, D62 (Upcoming)
+**Target Milestone:** Section 1.2 Rebuild & Participatory Valuation · **Related Decisions:** D16, D58, D60, D61, D62 (Upcoming)  
+**Live Review Edition:** [https://peetmate.github.io/ke-enso-explorer/](https://peetmate.github.io/ke-enso-explorer/)  
+**Direct Notebook URL:** [https://peetmate.github.io/ke-enso-explorer/notebooks/KE-enso-explorer/notebook_v3.html](https://peetmate.github.io/ke-enso-explorer/notebooks/KE-enso-explorer/notebook_v3.html)
 
 ---
 
-## 1. Context & Motivation
+## 1. Repository Locations & Environment Context
+
+| Environment / Target | Type | URI / Path / URL |
+| :--- | :--- | :--- |
+| **Local Working Directory** | Local Repo | `/Users/pstewarda/Documents/rprojects/atlas_nb-KE-enso` |
+| **Working Branch** | Git Branch | `dev/KE-enso-explorer` |
+| **Upstream Repository (STRICT: ZERO PUSH)** | Remote `origin` | `https://github.com/AdaptationAtlas/atlas_notebooks` |
+| **Deploy Staging Clone** | Local Repo | `/tmp/ke-enso-explorer-deploy` (branch `main`) |
+| **Personal Deployment Repository** | Personal Remote | `https://github.com/peetmate/ke-enso-explorer` |
+| **Live Review Deployment** | GitHub Pages | [https://peetmate.github.io/ke-enso-explorer/](https://peetmate.github.io/ke-enso-explorer/) |
+| **Direct Notebook Live URL** | Web Target | [https://peetmate.github.io/ke-enso-explorer/notebooks/KE-enso-explorer/notebook_v3.html](https://peetmate.github.io/ke-enso-explorer/notebooks/KE-enso-explorer/notebook_v3.html) |
+| **Target Notebook Source** | Quarto QMD | [`notebooks/KE-enso-explorer/notebook_v3.qmd`](file:///Users/pstewarda/Documents/rprojects/atlas_nb-KE-enso/notebooks/KE-enso-explorer/notebook_v3.qmd) |
+| **Target Section** | Section Target | Tab 1 (`tab-profile`), Sub-tab 1.2 (`#subtab-profile-12`, `#section-vop-card`) |
+| **Compiled Artifact** | HTML Output | [`_site/notebooks/KE-enso-explorer/notebook_v3.html`](file:///Users/pstewarda/Documents/rprojects/atlas_nb-KE-enso/_site/notebooks/KE-enso-explorer/notebook_v3.html) |
+| **Local Preview Server** | Background Daemon | `http://localhost:8765/notebooks/KE-enso-explorer/notebook_v3.html` |
+| **Upstream Methodology References** | Method Docs | `hazards_prototype/docs/methods/nominal_price_method.md` (`AdaptationAtlas/hazards_prototype`) |
+
+### Core Local Data Assets (in `data/KE-enso-explorer/`)
+* `knbs_napr_county_production.parquet`: KNBS crop balances (area in ha, production in tonnes).
+* `knbs_napr_livestock.parquet`: KNBS livestock headcounts (cattle, camels, goats, sheep, poultry, donkeys, pigs).
+* `knbs_napr_livestock_products.parquet`: KNBS livestock products (milk in liters, eggs, honey, unit prices).
+* `market_prices.parquet`: FEWS NET monthly wholesale and retail prices (maize, beans, sorghum, goats, cattle).
+* `population_knbs_census_adm1.parquet`: Official KNBS 2019 Census population benchmarks.
+* `subcounty_rainfall_climatology.parquet`: Sub-county IEBC constituency boundaries and rainfall normals.
+* `_sources/`: Extraction engines (`parse_napr.py`, `napr_build_livestock.py`, `napr_build_products.py`).
+
+---
+
+## 2. Context & Motivation
 
 Direct downscaled econometric surfaces from global gridded models (IFPRI MapSPAM 2020 v1r2 and FAO GLW4) were previously served in Section 1.2 (`exposure_vop.parquet`). However, critical methodological limitations rendered them problematic for county climate decision-making:
 
@@ -20,7 +50,7 @@ Direct downscaled econometric surfaces from global gridded models (IFPRI MapSPAM
 
 ---
 
-## 2. Core Economic Framework to Implement
+## 3. Core Economic Framework to Implement
 
 ### A. Decoupling Capital Stock (Herd Assets) from Annual Output Flow
 The engine must explicitly separate and compute both economic dimensions:
@@ -39,7 +69,7 @@ Directly integrated from official KNBS NAPR:
 
 ---
 
-## 3. UI & Interactivity Requirements (Section 1.2)
+## 4. UI & Interactivity Requirements (Section 1.2)
 
 1. **Currency Toggle & Live Conversion:**
    * Prominent interactive toggle: `[ KES (Kenya Shillings) | USD (US Dollars) ]`
@@ -61,7 +91,7 @@ Directly integrated from official KNBS NAPR:
 
 ---
 
-## 4. Research Workstreams Required
+## 5. Research Workstreams Required
 
 ### Workstream 1: Multi-Year Economic Valuation & Inflation Accounting
 * Research and document how to handle multi-year comparisons:
@@ -89,7 +119,7 @@ Directly integrated from official KNBS NAPR:
 
 ---
 
-## 5. Deliverables & Implementation Checklist
+## 6. Deliverables & Implementation Checklist
 
 - [ ] **1. Data Extraction & Price Dictionary (`_sources/build_valuation_matrix.py`):**
   - Harvest physical quantities from `knbs_napr_county_production.parquet` and `knbs_napr_livestock.parquet`.
@@ -102,3 +132,10 @@ Directly integrated from official KNBS NAPR:
 - [ ] **4. Documentation & Governance:**
   - Document complete econometric formulation in Section 6.
   - Log Decision D62 in `playbook/handovers/KE-enso-explorer/DECISIONS.md`.
+
+---
+
+## 7. Operational Constraints
+* **Commit Trailer Requirement:** All commits must end with `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`. Strictly NO "Generated with Claude Code".
+* **Deployment Boundary:** NEVER push or make pull requests against `origin` (`AdaptationAtlas/atlas_notebooks`). Only push deployments to `peetmate/ke-enso-explorer`.
+* **Decision D58 Compliance:** Strict prohibition on the Gates Foundation visual logo anywhere in code, markdown, or rendered assets.
