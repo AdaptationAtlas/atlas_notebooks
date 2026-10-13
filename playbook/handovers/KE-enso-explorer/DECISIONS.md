@@ -842,7 +842,19 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
   5. **Verification Protocol:**
      - Synthetic test protocol verified via Playwright against `:8765`: verified that truncating NDVI to 2024 and expanding market prices to 2027 shifts all corresponding UI spans and controls with zero console errors. Authentic parquets restored post-verification.
 
-
-
-
+## D61 — Lazy Tab Query Loading & Reactive Viewport Gating Architecture (2026-10-13)
+- **APPROVED & IMPLEMENTED (2026-10-13, KE-48 Tier 3).**
+  1. **Background & Motivation:** On initial load, DuckDBClient.of({...}) in Observable JS eagerly sniffs parquet byte headers via HTTP range requests for every registered table, even if downstream queries are conditional. Prior to this fix, opening the explorer triggered 56 network requests downloading parquet metadata across all tabs, imposing heavy payload overhead on low-bandwidth ASAL users.
+  2. **Reactive Tab Gating Architecture:**
+     - Tab navigation is tracked via reactive `viewof tabTracker` generator listening to `tabvisited` custom events dispatched by `window.switchTab` and URL hash navigation.
+     - `isTabVisited(tabId)` checks gate `DuckDBClient.of({...})` instantiations. Until a tab is visited, `dbClient` evaluates to `null`.
+     - 14 heavy non-Section 0 datasets deferred: `reliefweb_county.parquet`, `market_prices.parquet`, `faostat_detrended.parquet`, `ipc_county.parquet`, `acled_conflict.parquet`, `ndvi_county.parquet`, `xbt_trade.parquet`, `knbs_napr_county_production.parquet`, `knbs_napr_livestock.parquet`, `knbs_napr_livestock_products.parquet`, `harveststat_county_production.parquet`, `kmd_cap_county_active.parquet`, `chirps_county_monthly.parquet`, and `gesi_v2.parquet`.
+     - Reduces initial parquet network requests from 56 to 13 (a 77% reduction in initial dataset requests), preserving high performance on low-bandwidth networks.
+  3. **Downstream Defensive Query Hardening:**
+     - Added safe null-guards (`if (!dbClient) ...`) across all downstream queries (`sequenceCropData`, `cmpNdvi`, `hsCoverage`, `totRows`, etc.) preventing runtime exceptions when tabs are unvisited.
+     - Registered both `ndvi` and `ndvi_county` table aliases in `dbNdvi` and updated `cmpNdvi` to prevent DuckDB table catalog lookup errors.
+  4. **Verification & Zero-Regression Proof:**
+     - Tested across all tab switches, subtab transitions, and dynamic county changes (Marsabit, Turkana) with zero console errors and zero broken visual elements.
+     - Automated CI release suite (`tools/ci_release_assertions.py`) verified all 18 academic DOIs, 5 served parquet schemas, and cross-tab value equality assertions passed (rc=0).
+     - Playwright live deployment verification on `https://peetmate.github.io/ke-enso-explorer/` passed with 0 console errors and confirmed that deferred parquets are only requested upon active tab navigation.
 

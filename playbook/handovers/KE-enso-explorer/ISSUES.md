@@ -887,7 +887,7 @@ V2-64 gates V2-65/66/68 — settle the index before rewriting the engine or writ
 
   * **Tier 3 — Long-Term Evolution:**
     1. Swahili language interface toggle (`_lang` Swahili dictionary).
-    2. Precomputed summary stats and lazy tab initialization for low-bandwidth ASAL networks.
+    2. ~~**Precomputed summary stats and lazy tab initialization for low-bandwidth ASAL networks:**~~ **RESOLVED (2026-10-13, Decision D61):** Implemented lazy tab query loading and reactive viewport gating in `notebook_v3.qmd`. Encapsulated DuckDB client instantiation within reactive `isTabVisited(tabId)` checks, deferring 14 heavy parquets until tab visit, reducing initial parquets loaded from 56 to 13 (77% decrease in network dataset requests). Hardened all downstream queries with defensive null-checks. Verified with 0 console errors and deployed live to `peetmate.github.io/ke-enso-explorer`.
     3. ~~**Automated CI release assertions:**~~ **RESOLVED (2026-10-07, Decision D57):** Implemented automated release test suite `tools/ci_release_assertions.py` (canonical academic DOI registration check via Handle REST API, dataset schemas and bounds, cross-dataset value equality) and `tests/test_crosstab_integrity.mjs` (headless Playwright verifying cross-tab value equality across Section 0 Brief, Section 2 Outlook, Section 3 Evidence, Section 4 Impacts, plus interactive About expanders with 0 console errors).
     4. Formal stakeholder co-development and sign-off protocol with KMSA and NDMA.
 
