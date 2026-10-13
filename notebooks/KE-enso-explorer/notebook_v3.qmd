@@ -10408,8 +10408,15 @@ viewof driverKind = Inputs.select(["ENSO (RONI)", "IOD (DMI)", "Western-V (WNP)"
       });
     };
 
+    // Active / Visited Tabs Tracking for Lazy Loading (KE-48 Tier 3)
+    window.visitedTabs = window.visitedTabs || new Set(['tab-start']);
+
     // Global Navigation and Tab Switching (§5.6 Accessible Tabs)
     window.switchTab = function(tabId, targetSubTab) {
+      if (!window.visitedTabs) window.visitedTabs = new Set(['tab-start']);
+      window.visitedTabs.add(tabId);
+      window.dispatchEvent(new CustomEvent('tabvisited', { detail: { tabId, visited: Array.from(window.visitedTabs) } }));
+
       // Normalize aliases for Section 3
       if (tabId === 'tab-maps') {
         tabId = 'tab-graphs';
@@ -10482,6 +10489,26 @@ viewof driverKind = Inputs.select(["ENSO (RONI)", "IOD (DMI)", "Western-V (WNP)"
 
       window.dispatchEvent(new Event('resize'));
     };
+
+    // Initial and hash-based active tab sync
+    function syncActiveTabFromUrl() {
+      if (window.location.hash) {
+        const hash = window.location.hash.replace('#', '');
+        const target = document.getElementById(hash);
+        if (target) {
+          const pane = target.closest('.tab-pane');
+          if (pane && pane.id && typeof window.switchTab === 'function') {
+            window.switchTab(pane.id);
+          }
+        }
+      }
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncActiveTabFromUrl);
+    } else {
+      syncActiveTabFromUrl();
+    }
+    window.addEventListener('hashchange', syncActiveTabFromUrl);
 
     // Keyboard navigation for tablist (ArrowLeft, ArrowRight, Home, End) per §5.6
     document.addEventListener('keydown', function(e) {
@@ -12214,6 +12241,22 @@ driverTimeRes = "Monthly";
 compareCounties = ["Marsabit", "Turkana", "Wajir"];
 outlookSeason = (typeof season !== "undefined" && season) ? season : "OND";
 cropSel = "Maize";
+
+// ---- Lazy Tab Query Loading & Reactive Viewport Gating (KE-48 Tier 3) ----
+viewof tabTracker = {
+  const el = html`<div style="display:none;" data-tab-tracker="true"></div>`;
+  el.value = new Set(window.visitedTabs || ["tab-start"]);
+  const onTab = (e) => {
+    el.value = new Set(window.visitedTabs || ["tab-start"]);
+    el.dispatchEvent(new CustomEvent("input"));
+  };
+  window.addEventListener("tabvisited", onTab);
+  return el;
+}
+
+isTabVisited = (tabId) => {
+  return Boolean(tabTracker && tabTracker.has(tabId));
+}
 ```
 
 <div id="appendix" style="display:none;"></div>
@@ -13909,12 +13952,15 @@ viewof sec3GeoMode = Inputs.radio(["County summary", "Compare sub-counties"], {
 ```
 
 ```{ojs}
-sec3SubclimRows = await dbExposure.query(`
-  SELECT adm2_name, area_sqkm, mam_mean_mm, ond_mean_mm, bimodal_total_mm, mam_pct, ond_pct, dominant_season
-  FROM sub_clim
-  WHERE ${normExpr("adm1_name")} = '${countyNorm(county)}'
-  ORDER BY adm2_name ASC
-`)
+sec3SubclimRows = {
+  if (!isTabVisited("tab-graphs")) return [];
+  return await dbExposure.query(`
+    SELECT adm2_name, area_sqkm, mam_mean_mm, ond_mean_mm, bimodal_total_mm, mam_pct, ond_pct, dominant_season
+    FROM sub_clim
+    WHERE ${normExpr("adm1_name")} = '${countyNorm(county)}'
+    ORDER BY adm2_name ASC
+  `);
+}
 
 sec3SubcountyNames = sec3SubclimRows.map((r) => r.adm2_name)
 ```
@@ -13927,17 +13973,20 @@ viewof sec3SubcountyPick = Inputs.select(["All Sub-counties", ...sec3SubcountyNa
 ```
 
 ```{ojs}
-sec3SubcountyFloodRows = await dbExposure.query(`
-  SELECT adm2_name,
-         MAX(flooded_km2) AS flood_prone_km2,
-         MAX(pop_exposed) AS pop_exposed,
-         MAX(pop_pct) AS pop_pct,
-         MAX(roads_km_exposed) AS roads_km_exposed
-  FROM exp_gfm
-  WHERE ${normExpr("adm1_name")} = '${countyNorm(county)}'
-    AND (season = 'OND' OR season = 'MAM')
-  GROUP BY adm2_name
-`)
+sec3SubcountyFloodRows = {
+  if (!isTabVisited("tab-graphs")) return [];
+  return await dbExposure.query(`
+    SELECT adm2_name,
+           MAX(flooded_km2) AS flood_prone_km2,
+           MAX(pop_exposed) AS pop_exposed,
+           MAX(pop_pct) AS pop_pct,
+           MAX(roads_km_exposed) AS roads_km_exposed
+    FROM exp_gfm
+    WHERE ${normExpr("adm1_name")} = '${countyNorm(county)}'
+      AND (season = 'OND' OR season = 'MAM')
+    GROUP BY adm2_name
+  `);
+}
 sec3SubcountyFloodMap = new Map(sec3SubcountyFloodRows.map((r) => [r.adm2_name, r]))
 ```
 
@@ -15334,26 +15383,32 @@ rainPanel = (s) => {
 
 ```{ojs}
 // ---- monthly CHIRPS county rainfall (for the "Monthly climatology" view) ----
-dbChirpsMonthly = DuckDBClient.of({
-  chirps_monthly: FileAttachment("/data/KE-enso-explorer/chirps_county_monthly.parquet"),
-})
+dbChirpsMonthly = {
+  if (!isTabVisited("tab-graphs")) return null;
+  return DuckDBClient.of({
+    chirps_monthly: FileAttachment("/data/KE-enso-explorer/chirps_county_monthly.parquet"),
+  });
+}
 
-rainMonthlyRaw = dbChirpsMonthly.query(`
-  SELECT month,
-         AVG(ptot) AS clim,
-         STDDEV(ptot) AS sd,
-         MIN(ptot) AS min_val,
-         MAX(ptot) AS max_val
-  FROM chirps_monthly
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-    AND year BETWEEN 1991 AND 2020
-  GROUP BY month
-  ORDER BY month
-`)
+rainMonthlyRaw = {
+  if (!isTabVisited("tab-graphs") || !dbChirpsMonthly) return [];
+  return await dbChirpsMonthly.query(`
+    SELECT month,
+           AVG(ptot) AS clim,
+           STDDEV(ptot) AS sd,
+           MIN(ptot) AS min_val,
+           MAX(ptot) AS max_val
+    FROM chirps_monthly
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+      AND year BETWEEN 1991 AND 2020
+    GROUP BY month
+    ORDER BY month
+  `);
+}
 
 rainMonthlyClim = {
   const mNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return rainMonthlyRaw.map((r) => {
+  return (rainMonthlyRaw || []).map((r) => {
     const s = [3, 4, 5].includes(r.month) ? "MAM" : [10, 11, 12].includes(r.month) ? "OND" : "Other";
     return {...r, name: mNames[r.month - 1], season: s};
   });
@@ -16327,6 +16382,9 @@ getSettlementImpact = (town, yr, subRows) => {
 }
 
 plotFlood = {
+  if (!isTabVisited("tab-graphs")) {
+    return html`<div style="padding: 1.5rem; text-align: center; color: #64748b; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; font-size: 0.86rem;">Loading Copernicus GFM satellite flood observations for ${county}...</div>`;
+  }
   const fmt = d3.format(",.0f");
   const fmtDec = d3.format(",.1f");
 
@@ -17268,36 +17326,40 @@ sequenceChirpsRows = {
 sequenceCropData = {
   let hsMap = new Map();
   let naprMap = new Map();
-  try {
-    const hsRows = await dbHarvest.query(`
-      SELECT CAST(harvest_year AS INT) AS y,
-             AVG(yield_t_ha) AS yield_t_ha,
-             SUM(production_t) AS prod_t
-      FROM hs
-      WHERE ${normExpr("county")} = '${countyNorm(county)}'
-        AND crop = 'Maize'
-        AND season = 'Annual'
-      GROUP BY harvest_year
-      ORDER BY harvest_year
-    `);
-    hsMap = new Map(hsRows.map(r => [r.y, r]));
-  } catch (e) {
-    // Graceful fallback if HarvestStat table is not yet loaded
+  if (dbHarvest) {
+    try {
+      const hsRows = await dbHarvest.query(`
+        SELECT CAST(harvest_year AS INT) AS y,
+               AVG(yield_t_ha) AS yield_t_ha,
+               SUM(production_t) AS prod_t
+        FROM hs
+        WHERE ${normExpr("county")} = '${countyNorm(county)}'
+          AND crop = 'Maize'
+          AND season = 'Annual'
+        GROUP BY harvest_year
+        ORDER BY harvest_year
+      `);
+      hsMap = new Map(hsRows.map(r => [r.y, r]));
+    } catch (e) {
+      // Graceful fallback if HarvestStat table is not yet loaded
+    }
   }
-  try {
-    const naprRows = await dbNapr.query(`
-      SELECT CAST(year AS INT) AS y,
-             SUM(production_t) AS prod_t,
-             SUM(area_ha) AS area_ha
-      FROM napr
-      WHERE ${normExpr("county")} = '${countyNorm(county)}'
-        AND crop = 'Maize'
-      GROUP BY year
-      ORDER BY year
-    `);
-    naprMap = new Map(naprRows.map(r => [r.y, r]));
-  } catch (e) {
-    // Graceful fallback if KNBS NAPR is not yet loaded
+  if (dbNapr) {
+    try {
+      const naprRows = await dbNapr.query(`
+        SELECT CAST(year AS INT) AS y,
+               SUM(production_t) AS prod_t,
+               SUM(area_ha) AS area_ha
+        FROM napr
+        WHERE ${normExpr("county")} = '${countyNorm(county)}'
+          AND crop = 'Maize'
+        GROUP BY year
+        ORDER BY year
+      `);
+      naprMap = new Map(naprRows.map(r => [r.y, r]));
+    } catch (e) {
+      // Graceful fallback if KNBS NAPR is not yet loaded
+    }
   }
   return { hsMap, naprMap };
 }
@@ -17995,9 +18057,12 @@ sequenceChart = {
 ```
 
 ```{ojs}
-dbGesi = DuckDBClient.of({
-  gesi: FileAttachment("/data/KE-enso-explorer/gesi_v2.parquet"),
-})
+dbGesi = {
+  if (!isTabVisited("tab-profile")) return null;
+  return DuckDBClient.of({
+    gesi: FileAttachment("/data/KE-enso-explorer/gesi_v2.parquet"),
+  });
+}
 ```
 
 ```{ojs}
@@ -18005,7 +18070,10 @@ dbGesi = DuckDBClient.of({
 // the sheet's stable indicator CODE; only series whose Kenya national value is
 // consistent across all 47 sheets survived the gate (that consistency is the
 // LLM-independent quality proof). See _sources/gesi_extract.py.
-gesiAll = dbGesi.query(`SELECT code, sub, label, county, kenya, county_value AS v FROM gesi`)
+gesiAll = {
+  if (!isTabVisited("tab-profile") || !dbGesi) return [];
+  return await dbGesi.query(`SELECT code, sub, label, county, kenya, county_value AS v FROM gesi`);
+}
 ```
 
 ```{ojs}
@@ -18079,60 +18147,90 @@ gesiExport = gesiSeries.map((s) => ({indicator: s.indicator, code: s.code, sub: 
 ```
 
 ```{ojs}
-dbFaostat = DuckDBClient.of({
-  faostat_detrended: FileAttachment("/data/KE-enso-explorer/faostat_detrended.parquet"),
-})
+dbFaostat = {
+  if (!isTabVisited("tab-impacts")) return null;
+  return DuckDBClient.of({
+    faostat_detrended: FileAttachment("/data/KE-enso-explorer/faostat_detrended.parquet"),
+  });
+}
 ```
 
 ```{ojs}
 // year is INT64 in the parquet; CAST to INT so Arrow hands back JS
 // numbers, not BigInt
-faostatDet = dbFaostat.query(`
-  SELECT crop, CAST(year AS INT) AS year, value, trend, anomaly, pct_anom
-  FROM faostat_detrended
-  ORDER BY crop, year`)
+faostatDet = {
+  if (!isTabVisited("tab-impacts") || !dbFaostat) return [];
+  return await dbFaostat.query(`
+    SELECT crop, CAST(year AS INT) AS year, value, trend, anomaly, pct_anom
+    FROM faostat_detrended
+    ORDER BY crop, year`);
+}
 ```
 
 ```{ojs}
-cropList = [...new Set(faostatDet.map((d) => d.crop))].sort()
+cropList = [...new Set((faostatDet || []).map((d) => d.crop))].sort()
 ```
 
 ```{ojs}
-dbIpc = DuckDBClient.of({
-  ipc_county: FileAttachment("/data/KE-enso-explorer/ipc_county.parquet"),
-})
+dbIpc = {
+  if (!isTabVisited("tab-impacts")) return null;
+  return DuckDBClient.of({
+    ipc_county: FileAttachment("/data/KE-enso-explorer/ipc_county.parquet"),
+  });
+}
 
-ipcCty = dbIpc.query(`
-  SELECT reporting_date, max_phase
-  FROM ipc_county
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-    AND scenario_name = 'Current Situation'
-  ORDER BY reporting_date`)
+ipcCty = {
+  if (!isTabVisited("tab-impacts") || !dbIpc) return [];
+  return await dbIpc.query(`
+    SELECT reporting_date, max_phase
+    FROM ipc_county
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+      AND scenario_name = 'Current Situation'
+    ORDER BY reporting_date`);
+}
 ```
 
 ```{ojs}
-dbAcled = DuckDBClient.of({
-  acled_conflict: FileAttachment("/data/KE-enso-explorer/acled_conflict.parquet"),
-})
+dbAcled = {
+  if (!isTabVisited("tab-impacts")) return null;
+  return DuckDBClient.of({
+    acled_conflict: FileAttachment("/data/KE-enso-explorer/acled_conflict.parquet"),
+  });
+}
 
 // fatalities is INT64 (SUM would return HUGEINT -> BigInt in JS);
 // week is a VARCHAR date, year = its first 4 chars
-acledCty = dbAcled.query(`
-  SELECT CAST(SUBSTR(week, 1, 4) AS INT) AS year,
-         CAST(SUM(fatalities) AS INT) AS fatalities
-  FROM acled_conflict
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-  GROUP BY 1
-  HAVING CAST(SUBSTR(week, 1, 4) AS INT) > 1990
-  ORDER BY 1`)
+acledCty = {
+  if (!isTabVisited("tab-impacts") || !dbAcled) return [];
+  return await dbAcled.query(`
+    SELECT CAST(SUBSTR(week, 1, 4) AS INT) AS year,
+           CAST(SUM(fatalities) AS INT) AS fatalities
+    FROM acled_conflict
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+    GROUP BY 1
+    HAVING CAST(SUBSTR(week, 1, 4) AS INT) > 1990
+    ORDER BY 1`);
+}
 ```
 
 ```{ojs}
-dbPrices = DuckDBClient.of({
-  market_prices: FileAttachment("/data/KE-enso-explorer/market_prices.parquet"),
-})
+dbPrices = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook")) return null;
+  return DuckDBClient.of({
+    market_prices: FileAttachment("/data/KE-enso-explorer/market_prices.parquet"),
+  });
+}
 
 priceExtents = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook")) || !dbPrices) {
+    return {
+      minYear: 2000,
+      maxYear: 2026,
+      marsabitTotPairs: 218,
+      marsabitTotMinYear: 2008,
+      marsabitTotMaxYear: 2026
+    };
+  }
   const r = await dbPrices.query(`
     SELECT CAST(MIN(year) AS INT) AS lo,
            CAST(MAX(year) AS INT) AS hi
@@ -18168,6 +18266,7 @@ priceMaxYear = priceExtents.maxYear
 // single y axis per product is honest. Product options are scoped to
 // the selected county so the select never offers an empty chart.
 priceProducts = {
+  if (!isTabVisited("tab-impacts") || !dbPrices) return ["Maize Grain (White)", "Goats (Local Quality)"];
   const rows = await dbPrices.query(`
     SELECT DISTINCT product
     FROM market_prices
@@ -18186,13 +18285,16 @@ viewof priceProduct = Inputs.select(
 )
 
 // product names contain apostrophes (Cow's Milk ...) — escape for SQL
-pricesCty = dbPrices.query(`
-  SELECT market, period_date, CAST(year AS INT) AS year, CAST(month AS INT) AS month, value_kes, unit
-  FROM market_prices
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-    AND price_type = 'Retail'
-    AND product = '${String(priceProduct || "Maize Grain (White)").replace(/'/g, "''")}'
-  ORDER BY period_date`)
+pricesCty = {
+  if (!isTabVisited("tab-impacts") || !dbPrices) return [];
+  return await dbPrices.query(`
+    SELECT market, period_date, CAST(year AS INT) AS year, CAST(month AS INT) AS month, value_kes, unit
+    FROM market_prices
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+      AND price_type = 'Retail'
+      AND product = '${String(priceProduct || "Maize Grain (White)").replace(/'/g, "''")}'
+    ORDER BY period_date`);
+}
 
 priceUnitLabel = pricesCty.length ? `KES per ${pricesCty[0].unit.replace("_", " ")}` : "KES"
 
@@ -18288,11 +18390,15 @@ pricesView = {
 ```
 
 ```{ojs}
-dbRw = DuckDBClient.of({
-  reliefweb: FileAttachment("/data/KE-enso-explorer/reliefweb_county.parquet"),
-})
+dbRw = {
+  if (!isTabVisited("tab-impacts")) return null;
+  return DuckDBClient.of({
+    reliefweb: FileAttachment("/data/KE-enso-explorer/reliefweb_county.parquet"),
+  });
+}
 
 rwExtents = {
+  if (!isTabVisited("tab-impacts") || !dbRw) return { minYear: 2010, maxYear: 2026 };
   const r = await dbRw.query(`
     SELECT CAST(MIN(CAST(SUBSTR(date, 1, 4) AS INT)) AS INT) AS lo,
            CAST(MAX(CAST(SUBSTR(date, 1, 4) AS INT)) AS INT) AS hi
@@ -18304,11 +18410,14 @@ rwMinYear = rwExtents.minYear
 rwMaxYear = rwExtents.maxYear
 
 // newest first: the body table shows the 10 most recent as-is
-rwCty = dbRw.query(`
-  SELECT date, disaster_type, title, source, url
-  FROM reliefweb
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-  ORDER BY date DESC`)
+rwCty = {
+  if (!isTabVisited("tab-impacts") || !dbRw) return [];
+  return await dbRw.query(`
+    SELECT date, disaster_type, title, source, url
+    FROM reliefweb
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+    ORDER BY date DESC`);
+}
 
 // deterministic single-category classification (first match wins) so a
 // multi-tagged report is counted exactly once in the stacked bars
@@ -18320,33 +18429,44 @@ rwCat = (t) => {
     : "Other";
 }
 
-rwByYear = d3.rollups(rwCty, (v) => v.length, (d) => +d.date.slice(0, 4), (d) => rwCat(d.disaster_type))
+rwByYear = d3.rollups((rwCty || []), (v) => v.length, (d) => +d.date.slice(0, 4), (d) => rwCat(d.disaster_type))
   .flatMap(([year, cats]) => cats.map(([cat, n]) => ({year, cat, n})))
   .sort((a, b) => a.year - b.year)
 ```
 
 ```{ojs}
-dbNdvi = DuckDBClient.of({
-  ndvi_county: FileAttachment("/data/KE-enso-explorer/ndvi_county.parquet"),
-})
+dbNdvi = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook")) return null;
+  return DuckDBClient.of({
+    ndvi: FileAttachment("/data/KE-enso-explorer/ndvi_county.parquet"),
+    ndvi_county: FileAttachment("/data/KE-enso-explorer/ndvi_county.parquet"),
+  });
+}
 
 // dekadal NDVI as % of the long-term normal (WFP VAM / MODIS, pixel-
 // weighted to county in the producer). All 47 counties -> also covers
 // the pastoralist ASAL counties the crop calendar (Block 2) cannot.
-ndviCty = dbNdvi.query(`
-  SELECT date, ndvi_pct_normal
-  FROM ndvi_county
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-  ORDER BY date`)
+ndviCty = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook")) || !dbNdvi) return [];
+  return await dbNdvi.query(`
+    SELECT date, ndvi_pct_normal
+    FROM ndvi_county
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+    ORDER BY date`);
+}
 ```
 
 ```{ojs}
 // ---- cross-border trade (national context, NOT county-scoped) ----
-dbXbt = DuckDBClient.of({
-  xbt: FileAttachment("/data/KE-enso-explorer/xbt_trade.parquet"),
-})
+dbXbt = {
+  if (!isTabVisited("tab-impacts")) return null;
+  return DuckDBClient.of({
+    xbt: FileAttachment("/data/KE-enso-explorer/xbt_trade.parquet"),
+  });
+}
 
 xbtExtents = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return { minYear: 2010, maxYear: 2024 };
   const r = await dbXbt.query(`
     SELECT CAST(MIN(year) AS INT) AS lo,
            CAST(MAX(year) AS INT) AS hi
@@ -18407,6 +18527,7 @@ viewof xbtView = fig31PillToggle([
 
 // products ordered by total traded volume
 xbtProducts = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return topXbtProducts;
   const rows = await dbXbt.query(`
     SELECT product FROM xbt GROUP BY product ORDER BY SUM(qty) DESC`);
   return rows.map((d) => d.product);
@@ -18416,6 +18537,7 @@ xbtProducts = {
 // values come from the select's own option list, but escape apostrophes
 // (e.g. Cow's Milk) for safety.
 xbtModalUnit = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return "kg";
   const rows = await dbXbt.query(`
     SELECT qty_unit FROM xbt
     WHERE product = '${String(xbtProduct).replace(/'/g, "''")}'
@@ -18428,28 +18550,37 @@ xbtUnitKt = xbtUnit === "kg"
 xbtUnitDivisor = xbtUnitKt ? 1e6 : (xbtUnit === "L" ? 1e3 : 1)
 xbtUnitLabel = xbtUnitKt ? "kt" : (xbtUnit === "L" ? "kL" : (xbtUnit === "ea" ? "heads" : xbtUnit))
 
-xbtFlows = dbXbt.query(`
-  SELECT partner, partner_iso3, direction,
-         SUM(qty) AS qty, '${xbtUnit}' AS unit
-  FROM xbt
-  WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND qty_unit = '${xbtModalUnit}'
-  GROUP BY partner, partner_iso3, direction`)
+xbtFlows = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return [];
+  return await dbXbt.query(`
+    SELECT partner, partner_iso3, direction,
+           SUM(qty) AS qty, '${xbtUnit}' AS unit
+    FROM xbt
+    WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND qty_unit = '${xbtModalUnit}'
+    GROUP BY partner, partner_iso3, direction`);
+}
 
 // imports into Kenya per partner per year (supporting bar chart)
-xbtImports = dbXbt.query(`
-  SELECT partner, year, SUM(qty) AS qty
-  FROM xbt
-  WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND direction = 'Import' AND qty_unit = '${xbtModalUnit}'
-  GROUP BY partner, year
-  ORDER BY year`)
+xbtImports = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return [];
+  return await dbXbt.query(`
+    SELECT partner, year, SUM(qty) AS qty
+    FROM xbt
+    WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND direction = 'Import' AND qty_unit = '${xbtModalUnit}'
+    GROUP BY partner, year
+    ORDER BY year`);
+}
 
 // top border crossing points
-xbtBorderPoints = dbXbt.query(`
-  SELECT border_point, partner, direction, SUM(qty) AS qty
-  FROM xbt
-  WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND qty_unit = '${xbtModalUnit}'
-  GROUP BY border_point, partner, direction
-  ORDER BY qty DESC`)
+xbtBorderPoints = {
+  if (!isTabVisited("tab-impacts") || !dbXbt) return [];
+  return await dbXbt.query(`
+    SELECT border_point, partner, direction, SUM(qty) AS qty
+    FROM xbt
+    WHERE product = '${String(xbtProduct).replace(/'/g, "''")}' AND qty_unit = '${xbtModalUnit}'
+    GROUP BY border_point, partner, direction
+    ORDER BY qty DESC`);
+}
 ```
 
 ```{ojs}
@@ -18803,31 +18934,58 @@ noDataPlaceholder = (msg = "No data available for the plot") => html`
   <div style="width: 100%; height: 260px; display: flex; align-items: center; justify-content: center; background: #f8fafc; border-radius: 6px; color: #64748b; font-size: 14px;">${msg}</div>`
 
 // ---- KNBS NAPR county production + livestock + products (Full v2 Multi-view machinery) ----
-dbNapr = DuckDBClient.of({
-  napr: FileAttachment("/data/KE-enso-explorer/knbs_napr_county_production.parquet"),
-  afa_rice: FileAttachment("/data/KE-enso-explorer/afa_rice.parquet"),
-})
-dbLive = DuckDBClient.of({live: FileAttachment("/data/KE-enso-explorer/knbs_napr_livestock.parquet")})
-dbProd = DuckDBClient.of({prod: FileAttachment("/data/KE-enso-explorer/knbs_napr_livestock_products.parquet")})
+dbNapr = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-profile")) return null;
+  return DuckDBClient.of({
+    napr: FileAttachment("/data/KE-enso-explorer/knbs_napr_county_production.parquet"),
+    afa_rice: FileAttachment("/data/KE-enso-explorer/afa_rice.parquet"),
+  });
+}
+dbLive = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-profile")) return null;
+  return DuckDBClient.of({live: FileAttachment("/data/KE-enso-explorer/knbs_napr_livestock.parquet")});
+}
+dbProd = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-profile")) return null;
+  return DuckDBClient.of({prod: FileAttachment("/data/KE-enso-explorer/knbs_napr_livestock_products.parquet")});
+}
 
-naprCty = dbNapr.query(`
-  SELECT item, CAST(year AS INT) AS year, val, pdf_page FROM (
-    SELECT crop AS item, county, year, production_t AS val, pdf_page FROM napr
-    UNION ALL
-    SELECT crop AS item, county, CAST(year AS INT) AS year, production_t AS val, CAST(pdf_page AS INT) AS pdf_page FROM afa_rice
-  ) t
-  WHERE ${normExpr("county")} = '${countyNorm(county)}' AND val IS NOT NULL
-  ORDER BY item, year`)
-naprNatl = dbNapr.query(`
-  SELECT item, CAST(year AS INT) AS year, SUM(val) AS natl FROM (
-    SELECT crop AS item, year, production_t AS val FROM napr
-    UNION ALL
-    SELECT crop AS item, CAST(year AS INT) AS year, production_t AS val FROM afa_rice
-  ) t GROUP BY item, year`)
-liveCty = dbLive.query(`SELECT species AS item, CAST(year AS INT) AS year, head AS val, pdf_page FROM live WHERE ${normExpr("county")} = '${countyNorm(county)}' ORDER BY item, year`)
-liveNatl = dbLive.query(`SELECT species AS item, CAST(year AS INT) AS year, SUM(head) AS natl FROM live GROUP BY species, year`)
-prodProdCty = dbProd.query(`SELECT product AS item, CAST(year AS INT) AS year, value_ksh AS val, pdf_page FROM prod WHERE ${normExpr("county")} = '${countyNorm(county)}' ORDER BY item, year`)
-prodProdNatl = dbProd.query(`SELECT product AS item, CAST(year AS INT) AS year, SUM(value_ksh) AS natl FROM prod GROUP BY product, year`)
+naprCty = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-profile")) || !dbNapr) return [];
+  return await dbNapr.query(`
+    SELECT item, CAST(year AS INT) AS year, val, pdf_page FROM (
+      SELECT crop AS item, county, year, production_t AS val, pdf_page FROM napr
+      UNION ALL
+      SELECT crop AS item, county, CAST(year AS INT) AS year, production_t AS val, CAST(pdf_page AS INT) AS pdf_page FROM afa_rice
+    ) t
+    WHERE ${normExpr("county")} = '${countyNorm(county)}' AND val IS NOT NULL
+    ORDER BY item, year`);
+}
+naprNatl = {
+  if (!isTabVisited("tab-impacts") || !dbNapr) return [];
+  return await dbNapr.query(`
+    SELECT item, CAST(year AS INT) AS year, SUM(val) AS natl FROM (
+      SELECT crop AS item, year, production_t AS val FROM napr
+      UNION ALL
+      SELECT crop AS item, CAST(year AS INT) AS year, production_t AS val FROM afa_rice
+    ) t GROUP BY item, year`);
+}
+liveCty = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-profile")) || !dbLive) return [];
+  return await dbLive.query(`SELECT species AS item, CAST(year AS INT) AS year, head AS val, pdf_page FROM live WHERE ${normExpr("county")} = '${countyNorm(county)}' ORDER BY item, year`);
+}
+liveNatl = {
+  if (!isTabVisited("tab-impacts") || !dbLive) return [];
+  return await dbLive.query(`SELECT species AS item, CAST(year AS INT) AS year, SUM(head) AS natl FROM live GROUP BY species, year`);
+}
+prodProdCty = {
+  if (!isTabVisited("tab-impacts") || !dbProd) return [];
+  return await dbProd.query(`SELECT product AS item, CAST(year AS INT) AS year, value_ksh AS val, pdf_page FROM prod WHERE ${normExpr("county")} = '${countyNorm(county)}' ORDER BY item, year`);
+}
+prodProdNatl = {
+  if (!isTabVisited("tab-impacts") || !dbProd) return [];
+  return await dbProd.query(`SELECT product AS item, CAST(year AS INT) AS year, SUM(value_ksh) AS natl FROM prod GROUP BY product, year`);
+}
 
 prodAll = [
   ...naprCty.map((d) => ({group: "Crops", item: d.item, year: d.year, val: d.val, unit: "t"})),
@@ -19161,11 +19319,11 @@ cmpRain = {
 }
 
 cmpNdvi = {
-  if (!compareCounties.length) return [];
+  if (!compareCounties.length || !dbNdvi) return [];
   const norms = compareCounties.map((c) => `'${countyNorm(c)}'`).join(", ");
   const rows = await dbNdvi.query(`
     SELECT county AS name, year, AVG(ndvi_pct_normal) AS pct
-    FROM ndvi_county
+    FROM ndvi
     WHERE ${normExpr("county")} IN (${norms})
     GROUP BY county, year ORDER BY year`);
   return rows.map((r) => ({county: r.name, year: r.year, pct: r.pct}));
@@ -20702,25 +20860,31 @@ sec31DriverMeta = {
 ```
 
 ```{ojs}
-sec31Rain = dbChirps.query(`
-  SELECT year, period, value_mean
-  FROM chirps_county
-  WHERE ${normExpr("admin1_name")} = '${countyNorm(county)}'
-    AND variable = 'PTOT'
-    AND period IN ('MAM', 'OND')
-    AND year BETWEEN 1981 AND 2025
-  ORDER BY year, period`)
+sec31Rain = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook") && !isTabVisited("tab-graphs")) return [];
+  return await dbChirps.query(`
+    SELECT year, period, value_mean
+    FROM chirps_county
+    WHERE ${normExpr("admin1_name")} = '${countyNorm(county)}'
+      AND variable = 'PTOT'
+      AND period IN ('MAM', 'OND')
+      AND year BETWEEN 1981 AND 2025
+    ORDER BY year, period`);
+}
 ```
 
 ```{ojs}
-sec31Spei = dbChirps.query(`
-  SELECT year, period, value_mean
-  FROM chirps_county
-  WHERE ${normExpr("admin1_name")} = '${countyNorm(county)}'
-    AND variable = 'SPEI-03'
-    AND period IN ('MAM', 'OND')
-    AND year BETWEEN 1981 AND 2025
-  ORDER BY year, period`)
+sec31Spei = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-graphs")) return [];
+  return await dbChirps.query(`
+    SELECT year, period, value_mean
+    FROM chirps_county
+    WHERE ${normExpr("admin1_name")} = '${countyNorm(county)}'
+      AND variable = 'SPEI-03'
+      AND period IN ('MAM', 'OND')
+      AND year BETWEEN 1981 AND 2025
+    ORDER BY year, period`);
+}
 ```
 
 ```{ojs}
@@ -21998,11 +22162,15 @@ sec31bTable = {
 // FIGURE 4.2B: MULTI-DECADAL SEASONAL CROP HARVESTS (HARVESTSTAT AFRICA)
 // =============================================================================
 
-dbHarvest = DuckDBClient.of({
-  hs: FileAttachment("/data/KE-enso-explorer/harveststat_county_production.parquet"),
-})
+dbHarvest = {
+  if (!isTabVisited("tab-impacts") && !isTabVisited("tab-graphs")) return null;
+  return DuckDBClient.of({
+    hs: FileAttachment("/data/KE-enso-explorer/harveststat_county_production.parquet"),
+  });
+}
 
 hsExtents = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-graphs")) || !dbHarvest) return { minYear: 1990, maxYear: 2024 };
   const r = await dbHarvest.query(`
     SELECT CAST(MIN(planting_year) AS INT) AS lo,
            CAST(MAX(planting_year) AS INT) AS hi
@@ -22013,20 +22181,23 @@ hsExtents = {
 hsMinYear = hsExtents.minYear
 hsMaxYear = hsExtents.maxYear
 
-hsSeasonalAll = dbHarvest.query(`
-  SELECT crop, season, CAST(planting_year AS INT) AS py, CAST(harvest_year AS INT) AS hy,
-         CAST(planting_month AS INT) AS pm, CAST(harvest_month AS INT) AS hm,
-         area_ha, production_t, yield_t_ha, CAST(qc_flag AS INT) AS qc
-  FROM hs
-  WHERE ${normExpr("county")} = '${countyNorm(county)}' AND season IN ('Long', 'Short')
-  ORDER BY crop, season, py`)
+hsSeasonalAll = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-graphs")) || !dbHarvest) return [];
+  return await dbHarvest.query(`
+    SELECT crop, season, CAST(planting_year AS INT) AS py, CAST(harvest_year AS INT) AS hy,
+           CAST(planting_month AS INT) AS pm, CAST(harvest_month AS INT) AS hm,
+           area_ha, production_t, yield_t_ha, CAST(qc_flag AS INT) AS qc
+    FROM hs
+    WHERE ${normExpr("county")} = '${countyNorm(county)}' AND season IN ('Long', 'Short')
+    ORDER BY crop, season, py`);
+}
 
 hsEraOf = (py) => py <= 2001 ? "1990–2001 (district-era records)"
   : py <= 2014 ? "2002–2014 (reporting gap)" : `2015–${hsMaxYear} (county records)`
 
 // Crop options with honest season counts
 hsCropOpts = {
-  const counts = d3.rollup(hsSeasonalAll, (v) => ({
+  const counts = d3.rollup((hsSeasonalAll || []), (v) => ({
     L: v.filter((d) => d.season === "Long").length,
     S: v.filter((d) => d.season === "Short").length
   }), (d) => d.crop);
@@ -22034,7 +22205,7 @@ hsCropOpts = {
     .filter(([, c]) => c.L + c.S >= 8)
     .sort((a, b) => (b[1].L + b[1].S) - (a[1].L + a[1].S))
     .map(([crop, c]) => ({ crop, label: `${crop} — ${c.L} Long / ${c.S} Short seasons on record` }));
-  return eligible.length ? eligible : [{ crop: "Maize", label: "Maize — limited seasonal record" }];
+  return eligible.length ? eligible : [{ crop: "Maize", label: "Maize — default seasonal record" }];
 }
 
 viewof hsCrop = Inputs.select(hsCropOpts, {
@@ -22207,6 +22378,7 @@ hsYearsShown = hsEraFull ? hsYears : d3.range(2015, hsMaxYear + 1)
 hsRowsShown = hsEraFull ? hsRows : hsRows.filter((d) => d.py >= 2015)
 
 hsCoverage = {
+  if (!dbHarvest) return new Map();
   const r = await dbHarvest.query(`
     SELECT season, CAST(MIN(planting_year) AS INT) AS lo,
            CAST(MAX(planting_year) AS INT) AS hi
@@ -22722,6 +22894,7 @@ sec32NdviChart = {
 
 // Terms of Trade computation
 totRows = {
+  if ((!isTabVisited("tab-impacts") && !isTabVisited("tab-outlook")) || !dbPrices) return [];
   const rows = await dbPrices.query(`
     WITH g AS (
       SELECT year, month, MEDIAN(value_kes) AS goat
@@ -24464,16 +24637,22 @@ sec2PlumeHero = {
 // SECTION 2.1.3: KMD / KMSA OPERATIONAL COMMON ALERTING PROTOCOL (CAP) ADVISORIES
 // =============================================================================
 
-dbCap = DuckDBClient.of({
-  kmd_cap: FileAttachment("/data/KE-enso-explorer/kmd_cap_county_active.parquet"),
-})
+dbCap = {
+  if (!isTabVisited("tab-science") && !isTabVisited("tab-outlook")) return null;
+  return DuckDBClient.of({
+    kmd_cap: FileAttachment("/data/KE-enso-explorer/kmd_cap_county_active.parquet"),
+  });
+}
 
-capCty = dbCap.query(`
-  SELECT *
-  FROM kmd_cap
-  WHERE ${normExpr("county")} = '${countyNorm(county)}'
-  ORDER BY onset DESC
-`)
+capCty = {
+  if ((!isTabVisited("tab-science") && !isTabVisited("tab-outlook")) || !dbCap) return [];
+  return await dbCap.query(`
+    SELECT *
+    FROM kmd_cap
+    WHERE ${normExpr("county")} = '${countyNorm(county)}'
+    ORDER BY onset DESC
+  `);
+}
 
 capAllAlerts = FileAttachment("/data/KE-enso-explorer/kmd_cap_alerts.json").json()
 
