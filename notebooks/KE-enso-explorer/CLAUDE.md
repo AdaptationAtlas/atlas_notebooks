@@ -72,7 +72,7 @@ Audience: Kenya county/national policymakers (non-coders). Standalone notebook: 
 - Don't overclaim status. Remaining honest gaps: county crop series still short for Block 3 (uses
   national FAOStat); GESI county column not yet dual-engine-gated; climate-conflict exploratory.
 - **Institutional boundary disclaimer (D29, KE-44):** NEVER claim direct institutional collaboration with
-  KMSA, KNBS, or NDMA. The platform utilizes their published empirical data under statutory/open access mandates.
+  KMD, KNBS, or NDMA. The platform utilizes their published empirical data under open access mandates / public bulletins.
   RCMRD is the active regional partner for review.
 - **Partner review deployment discipline (D29):** STRICT RULE: **No push, no PR** to `origin` (`AdaptationAtlas/atlas_notebooks`).
   Review editions deploy solely to Pete Steward's personal GitHub Pages repo (`peetmate/ke-enso-explorer`).
