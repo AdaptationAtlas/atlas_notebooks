@@ -14061,6 +14061,8 @@ dbExposure = DuckDBClient.of({
   exp_tot: FileAttachment("/data/KE-enso-explorer/exposure_totals.parquet"),
   sub_clim: FileAttachment("/data/KE-enso-explorer/subcounty_rainfall_climatology.parquet"),
   census_adm1: FileAttachment("/data/KE-enso-explorer/population_knbs_census_adm1.parquet"),
+  napr: FileAttachment("/data/KE-enso-explorer/knbs_napr_county_production.parquet"),
+  live: FileAttachment("/data/KE-enso-explorer/knbs_napr_livestock.parquet"),
 })
 ```
 
@@ -14363,6 +14365,41 @@ sec0ExecutiveBrief = {
     console.warn("GFM query error:", e);
   }
 
+  // 1b. Fetch official KNBS agricultural production and livestock headcounts
+  let cropProductionStr = "";
+  let livestockCensusStr = "";
+  try {
+    const cropRows = await dbExposure.query(`
+      SELECT crop, production_t, year
+      FROM napr
+      WHERE ${normExpr("county")} = '${countyNorm(county)}' AND production_t > 0
+        AND year = (SELECT MAX(year) FROM napr WHERE ${normExpr("county")} = '${countyNorm(county)}' AND production_t > 0)
+      ORDER BY production_t DESC
+      LIMIT 4
+    `);
+    if (cropRows && cropRows.length > 0) {
+      cropProductionStr = cropRows.map(r => `${r.crop} (${Math.round(r.production_t).toLocaleString()} t)`).join(", ");
+    }
+  } catch (e) {
+    console.warn("Crop production query error:", e);
+  }
+
+  try {
+    const liveRows = await dbExposure.query(`
+      SELECT species, head, year
+      FROM live
+      WHERE ${normExpr("county")} = '${countyNorm(county)}' AND head > 0
+        AND year = (SELECT MAX(year) FROM live WHERE ${normExpr("county")} = '${countyNorm(county)}' AND head > 0)
+      ORDER BY head DESC
+      LIMIT 4
+    `);
+    if (liveRows && liveRows.length > 0) {
+      livestockCensusStr = liveRows.map(r => `${r.species} (${Math.round(r.head).toLocaleString()})`).join(", ");
+    }
+  } catch (e) {
+    console.warn("Livestock headcount query error:", e);
+  }
+
   // 2. Administrative and Demographic Baselines
   const selPCode = countyCensus?.adm1_pcode || "KE010";
   const popStr = countyCensus?.pop_total ? Number(countyCensus.pop_total).toLocaleString() : "459,785";
@@ -14377,13 +14414,12 @@ sec0ExecutiveBrief = {
   const climMAM = mamRow?.clim_mm != null ? mamRow.clim_mm : 185;
   const currentClimMean = season === "OND" ? climOND : climMAM;
 
-  // 4. Value of Production (VoP)
-  const isPastoral = (vopSummary?.pctLivestock || 0) >= 50;
-  const cropVopUSD = ((vopSummary?.crops || 0) / 1e6).toFixed(1);
-  const livestockVopUSD = ((vopSummary?.livestock || 0) / 1e6).toFixed(1);
+  // 4. Rural Economic Typology (Official KNBS Baseline)
+  const pastoralCounties = ["Marsabit", "Turkana", "Wajir", "Mandera", "Garissa", "Isiolo", "Samburu", "Tana River", "Baringo", "West Pokot", "Narok", "Kajiado"];
+  const isPastoral = pastoralCounties.includes(county) || (vopSummary?.pctLivestock || 0) >= 50;
   const econSummary = isPastoral
-    ? `Pastoral Rangeland (${(vopSummary?.pctLivestock || 85).toFixed(0)}% livestock / ${(vopSummary?.pctCrops || 15).toFixed(0)}% crops; nominal 2021 USD; excl. camels)`
-    : `Cropping Dominant (${(vopSummary?.pctCrops || 70).toFixed(0)}% crops / ${(vopSummary?.pctLivestock || 30).toFixed(0)}% livestock; nominal 2021 USD)`;
+    ? "Pastoral Rangeland (Livestock-dominant rural economy; KNBS Census)"
+    : "Cropping Dominant (Rainfed & irrigated agriculture; KNBS NAPR)";
 
   const camelCounties = ["Marsabit", "Turkana", "Wajir", "Mandera", "Garissa", "Isiolo", "Samburu"];
   const isCamelASAL = camelCounties.includes(county);
@@ -14838,9 +14874,11 @@ Early planning and anticipatory financing are recommended to ${isWetOutlook ? "s
               <ul class="action-checklist">
                 ${agriChecklist.map(item => html`<li>${item}</li>`)}
               </ul>
-              <div class="sector-stake">
-                <strong>Resource at Stake:</strong> County crop production, farm yields &amp; smallholder food security reserves.
-              </div>
+              ${cropProductionStr ? html`
+                <div class="sector-stake">
+                  <strong>Official Production (KNBS NAPR):</strong> ${cropProductionStr}; smallholder food security reserves.
+                </div>
+              ` : ''}
             </div>
           </div>
 
@@ -14858,9 +14896,11 @@ Early planning and anticipatory financing are recommended to ${isWetOutlook ? "s
               <ul class="action-checklist">
                 ${livestockChecklist.map(item => html`<li>${item}</li>`)}
               </ul>
-              <div class="sector-stake">
-                <strong>Resource at Stake:</strong> County pastoral livestock herds (cattle, sheep, goats, camels) &amp; rangeland grazing.
-              </div>
+              ${livestockCensusStr ? html`
+                <div class="sector-stake">
+                  <strong>Official Livestock Herds (KNBS Census):</strong> ${livestockCensusStr} head; rangeland grazing reserves.
+                </div>
+              ` : ''}
             </div>
           </div>
 
@@ -14879,7 +14919,7 @@ Early planning and anticipatory financing are recommended to ${isWetOutlook ? "s
                 ${waterHealthChecklist.map(item => html`<li>${item}</li>`)}
               </ul>
               <div class="sector-stake">
-                <strong>Resource at Stake:</strong> Public health protection, cholera outbreak prevention, and municipal water supply continuity.
+                <strong>Key Sector Assets:</strong> Public health protection, cholera outbreak prevention, and municipal water supply continuity.
               </div>
             </div>
           </div>
@@ -14899,7 +14939,7 @@ Early planning and anticipatory financing are recommended to ${isWetOutlook ? "s
                 ${drmChecklist.map(item => html`<li>${item}</li>`)}
               </ul>
               <div class="sector-stake">
-                <strong>Resource at Stake:</strong> Critical road corridor passability (trunk logistics routes) and human settlement safety.
+                <strong>Key Sector Assets:</strong> Critical road corridor passability (trunk logistics routes) and human settlement safety.
               </div>
             </div>
           </div>
