@@ -11,22 +11,31 @@ branch on 2026-08-11 (it is NOT part of climateRationale — do not merge into `
 The two shared helpers it imports (`helpers/toc.ojs`, `helpers/chartDownloadMenu.ojs`) are promoted
 onto this branch since `develop` lacked them.
 
-## Current Status — v3.5.2 RCMRD Partner Review Edition (2026-10-04)
+## Current Status — v3.10.0 Review Edition (2026-10-13)
 - **Live Review Edition:** [https://peetmate.github.io/ke-enso-explorer/](https://peetmate.github.io/ke-enso-explorer/) (deployed solely to Pete Steward's personal GitHub Pages repo; **zero pushes/PRs to `origin`**).
-- **In-Situ Review Feedback Suite (D29, KE-43):** Full `cleaned-review` pattern implemented:
-  - Floating action buttons: `💬 Comment`, `▭ Highlight`, `✎ Review Notes <span class="badge">N</span>`.
-  - In-situ anchored composer popover with target auto-detection, telemetry badges (`Marsabit • OND`), quick-tag chips, and severity ranking.
-  - Client-side DOM/SVG capture via `html2canvas` into Base64 PNG data URLs in `localStorage`.
-  - Highlight mode with drag bounding box stamped directly onto captured canvas.
-  - Slide-over Review Notes Dashboard with stats, thumbnails, and `Jump to element →` (tab switch + smooth scroll + gold pulse animation).
-  - Bundled exports with **zero extra steps**: `📦 Download Report (with images)` (standalone HTML report with all images embedded inline), `📧 Email to Pete` (auto-saves report with images to `Downloads/` and opens pre-addressed mailto to `p.steward@cgiar.org`), `🗜️ Export ZIP` (`JSZip`), and `📋 Copy All` (rich HTML + Markdown).
-- **WRSI Cropland/Rangeland Inversion Verified (D30, V2-75):** Public S3 COGs verified live against Marsabit polygon: rangeland OND coverage verified at **97.7%** (1,064 px, mean 87.9) and MAM at **99.4%** (1,082 px, mean 93.4) — up from 1% and 3%, unblocking the ASAL rangeland forage story nationwide.
-- **SAR Flood Coverage Formatting Hardened (D30, V2-71):** Formatted strictly as `d3.format(".1%")(Math.max(0, v))` across Table 3.3, Figure 3.3 subcounty map tooltip channels, and Figure 4.5. Negative zero clamped to `0.0%`, table header cleaned to "SAR Radar Coverage".
-- **NDMA Bulletin Index Finalized (D30):** Deterministic harvest of 3,513 NDMA drought early warning bulletins across 23 ASAL counties and national scope into `ndma_bulletin_index.parquet`; dual-sweep sort proved closure (0 new documents). Reusable skill documented in `.claude/skills/harvest-ndma-bulletins/`.
-- **Plume-to-RONI State-Space Relaxation Toggle (D31, KE-42):** Implemented live interactive translation toggle (`[Raw Niño 3.4 (IRI Plume) | Translated RONI (Gradient)]`) in Section 2 (`sec2PlumeHero`). Eliminates the +0.4 to +0.59 °C interface step-jump via state-space relaxation ($\tau = 6\text{ mo}$, $\Delta_{\text{secular}} = +0.35\ ^\circ\text{C}$), properly isolating the Walker circulation convective gradient driving Kenya rainfall without synthetic forecasting.
-- **Pastoral Terms of Trade Monthly vs Annual Framing (D31, V2-73):** Filtered `totRows` to primary county sentinel market (`market = 'Marsabit'`), calculated trailing 24-month peak and drop, and explicitly documented in Figure 4.4 and Table 4.3 that the severe >50% purchasing power collapse holds on monthly series evaluated against trailing-24m peaks (Aug 2011: −68.1%, Feb 2023: −68.1% at the end of the 2020–23 drought), whereas annual averaging dampens crisis depths.
-- **Modelled VoP Metadata & Frontmatter Hygiene (D31, V2-72, V2-74):** Reconciled `exposure_vop.meta.json` `used_by` pointer to Section 1.2 Figure 1.2 per D16(1), and added explicit `execute:` block to `notebook.qmd` frontmatter.
-- **Driver Telemetry & Section 2 Verified (D28, KE-41):** Passed 11-row browser verification checklist across OND, MAM, and IOD modes with 0 console errors; 30/30 checks in `scripts/check_data_freshness.py` passing cleanly.
+- **Dynamic Parquet Refresh Architecture (D60, KE-52):** Decoupled all temporal coverage bounds, year spans, record counts, and axis sliders across the notebook from hardcoded string literals:
+  - 12 reactive DOM span families (`.sec3-chirps-span`, `.fig31b-seq-span`, `.fig35-gfm-span`, `.fig41-hs-span`, `.hs-county-era-span`, `.fig43-coverage-txt`, `.prices-year-span`, `.tot-pairs-txt`, `.tot-years-txt`, `.xbt-year-span`, `.fig46-rw-span`, `.napr-year-span`) populated dynamically by figure mount cells.
+  - Interactive sliders and dropdowns bind directly to live `MIN(year)` and `MAX(year)` query results from isolated per-plot DuckDB clients.
+  - Hardcoded SQL upper bounds removed (`AND year >= 1981`).
+  - **Zero-code-change guarantee:** Upstream pipeline updates to parquets automatically propagate to all headers, captions, purpose paragraphs, and controls.
+  - End-to-end verified via Playwright against `:8765` using synthetic truncate/expand test parquets.
+- **Section 3.3 (Figure 3.5) Comparative OSM Flood Grid Overhaul (commit `5dca80f`):** Rebuilt Copernicus Global Flood Monitoring (GFM) Sentinel-1 SAR flood visualization:
+  - Interactive 1-, 2-, or 4-panel comparative spatial grid with high-resolution Esri World Street Map vector tiles.
+  - Synchronized pan/zoom across multi-panel views.
+  - Active ocean driver telemetry status pills (ENSO / IOD / Western-V).
+  - Infrastructure and settlement vector overlays: A2 Trans-African Highway (Isiolo–Moyale), Chalbi Desert flood pan, and interactive settlement impact badges (Kalacha, Maikona, North Horr).
+  - Plain-language executive guidance card for county commissioners and disaster teams.
+- **Figure 3.4 & Global Controls Drawer (D59, commit `05e3be7`):** Relocated season selector into caption, added grid column steppers (1–4 cols), harmonized perceptual palettes (Viridis, Magma, Cividis, Turbo, Spectral), mounted persistent `#plotFeaturesDrawer` typography scale slider, and ratified Decision **D59** enforcing `dualRangeSlider([min, max], ...)` platform-wide (strict prohibition on separate number input boxes).
+- **WFP VAM County NDVI Dataset Refresh (commit `36958f1`):** Subnational dekadal NDVI refreshed against HDX to 2026-09-11 dekad 3 (+376 rows, 872 total dekads from 2002 across all 47 counties).
+- **Strict Prohibition on Gates Foundation Logo (D58, commit `a1400d5`):** Complete scrub of Gates Foundation visual logos from header, hero, and footer platform-wide.
+- **Empirical Hindcast Skill & LOOCV Verification (D56, KE-48):** 45-year Leave-One-Out Cross-Validation protocol across 48 counties; interactive verification panel in Section 2 Figure 2.1 (RPSS, Modal Accuracy, BSS, FAR, confusion matrix) and Section 0 Executive Brief KPI card.
+- **Consecutive-Season Sequence View, Figure 3.1B (D53, KE-51):** 2-cell domino strip per year for OND(Y−1) → MAM(Y) compounding drought runs.
+- **In-Situ Review Feedback Suite (D29, KE-43):** Full `cleaned-review` pattern implemented with anchored comments, drag-to-highlight bounding boxes, client-side `html2canvas` captures, review notes drawer, and 1-click bundled visual report exports.
+- **WRSI Cropland/Rangeland Inversion Verified (D30, V2-75):** Public S3 COGs verified live against Marsabit polygon (rangeland OND 97.7%, MAM 99.4%).
+- **SAR Flood Coverage Formatting Hardened (D30, V2-71):** Formatted strictly as `d3.format(".1%")(Math.max(0, v))` across tables and maps.
+- **NDMA Bulletin Index Finalized (D30):** Deterministic harvest of 3,513 NDMA drought early warning bulletins across 23 ASAL counties.
+- **Plume-to-RONI State-Space Relaxation Toggle (D31, KE-42):** Live interactive translation toggle eliminating the +0.4 to +0.59 °C interface step-jump via state-space relaxation ($\tau = 6\text{ mo}$, $\Delta_{\text{secular}} = +0.35\ ^\circ\text{C}$).
+- **Pastoral Terms of Trade Monthly vs Annual Framing (D31, V2-73):** Evaluated against trailing-24m peaks in primary county sentinel market (`market = 'Marsabit'`).
 - **Institutional Boundaries Disciplined (D29, KE-44):** Empirical data from KMSA, KNBS, and NDMA described under open/statutory empirical mandates, preventing overclaiming direct institutional collaboration.
 
 ## Historical Status — v1 scope (honest; Fable-reviewed 2026-07-09)

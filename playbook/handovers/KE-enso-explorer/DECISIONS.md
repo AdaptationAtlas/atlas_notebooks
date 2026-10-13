@@ -813,6 +813,36 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
   3. **Text-Only Attribution Rule:** Philanthropic/grant support may only be acknowledged in plain text narrative attribution where legally required (e.g., "with foundational support from the Bill & Melinda Gates Foundation"), but NEVER accompanied by a trademarked visual logo.
   4. **Regression Prevention:** All future platform editions, templates, components, and automated scripts must enforce zero occurrences of Gates Foundation logo imagery.
 
+## D59 — Year Range Bar Slider Rule Lock (2026-10-12)
+- **APPROVED & RATIFIED (2026-10-12).** STANDARDIZED OPERATIONAL DIRECTIVE & RULE LOCK PER `CLAUDE.md:89`:
+  1. **Strict Prohibition on Number Boxes for Year Selection:** Under NO circumstances may two separate numeric input boxes (e.g., `<input type="number">` or separate `Inputs.number` fields) be used to filter year ranges anywhere in the application. Separate number inputs create poor UX on mobile/tablet viewports, allow out-of-order bounds, and violate the platform's visual design language.
+  2. **Mandatory Dual-Handle Slider Pattern:** All year range filters across the entire notebook MUST use the dual-handle bar slider component (`dualRangeSlider([min, max], ...)`).
+  3. **Standard Feature Set:** Every instance of the year range slider must provide:
+     - Draggable minimum and maximum handles with live visual track highlighting.
+     - Formatted range badge displaying the selected span (e.g., `1981 – 2025`).
+     - Snap-to-extent / reset button to restore default period in one click.
+     - Reactive event dispatch updating downstream OJS cells and DuckDB filters without full page recalculation.
+  4. **Enforcement Scope:** Standardized across Section 2 (Driver Analogue Explorer, Figure 2.1), Section 3 (Historical Climate Variability, Figure 3.1 & Figure 3.4), and Section 4 (Agricultural & Pastoral Impacts, Figure 4.1 & Figure 4.4).
+
+## D60 — Dynamic Parquet Refresh & Temporal Extent Decoupling (2026-10-13)
+- **APPROVED & IMPLEMENTED (2026-10-13, KE-52).** Comprehensive decoupling of notebook text literals, titles, captions, controls, and axis bounds from hardcoded date horizons:
+  1. **Zero-Code-Change Parquet Refresh Guarantee:** When an upstream data pipeline updates a parquet dataset in `data/KE-enso-explorer/` (e.g., extending rows, revising provisional records, or adding a new monitoring year), the entire notebook adapts dynamically with **zero manual edits to `notebook_v3.qmd`**.
+  2. **Three-Way Classification Protocol:**
+     - `DATA-DERIVED` (Dynamicized): Temporal coverage spans, observation totals, slider limits, and axis domains derived from underlying parquets.
+     - `METHOD-FIXED` (Preserved): Standards defined by analytical methodology (WMO 1991–2020 normal baseline, NEX-GDDP 1995–2014 climate baseline, historical crisis epochs like 2011 famine and 2020–2022 triple-dip drought, HarvestStat 2002–2014 reporting gap, KNBS 2019 census).
+     - `AMBIGUOUS` (Flagged): Methodological benchmarks (such as the D56 45-year LOOCV cross-validation matrix 1981–2025) flagged for explicit review prior to parameter adjustment.
+  3. **Reactive Semantic Span Architecture:**
+     - Static HTML markup rendered prior to OJS execution incorporates semantic span placeholders with neutral fallbacks (e.g., `<span class="sec3-chirps-span">1981–present</span>`).
+     - Corresponding figure mount cells query DuckDB clients or client-side arrays and update matching DOM nodes via `document.querySelectorAll()`.
+     - 12 active span families wired: `.sec3-chirps-span`, `.fig31b-seq-span`, `.fig35-gfm-span`, `.fig41-hs-span`, `.hs-county-era-span`, `.fig43-coverage-txt`, `.prices-year-span`, `.tot-pairs-txt`, `.tot-years-txt`, `.xbt-year-span`, `.fig46-rw-span`, and `.napr-year-span`.
+  4. **DuckDB Live Extent Queries & Slider Decoupling:**
+     - Per-plot DuckDB clients execute lightweight `SELECT MIN(year) AS min_yr, MAX(year) AS max_yr` queries.
+     - Sliders (`viewof prodYears`, `viewof gridYears`) and dropdowns (`viewof expYear`) bind their min, max, and option arrays directly to live query results.
+     - Hardcoded SQL upper bounds (`AND year BETWEEN 1981 AND 2024`) replaced with open upper bounds (`AND year >= 1981`).
+  5. **Verification Protocol:**
+     - Synthetic test protocol verified via Playwright against `:8765`: verified that truncating NDVI to 2024 and expanding market prices to 2027 shifts all corresponding UI spans and controls with zero console errors. Authentic parquets restored post-verification.
+
+
 
 
 
