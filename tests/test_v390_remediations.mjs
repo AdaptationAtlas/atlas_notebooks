@@ -4,7 +4,7 @@ const ARTIFACT_DIR = '/Users/pstewarda/.gemini/antigravity/brain/ef0a6d9e-a7e9-4
 const URL = 'http://localhost:4333/notebooks/KE-enso-explorer/notebook_v3.html';
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const page = await browser.newPage({ viewport: { width: 1400, height: 1600 } });
 
   const errors = [];
@@ -34,8 +34,8 @@ const URL = 'http://localhost:4333/notebooks/KE-enso-explorer/notebook_v3.html';
   const heroBadge = page.locator('#heroVersionBadge');
   const badgeText = await heroBadge.innerText();
   console.log('Hero Version Badge:', badgeText);
-  if (!badgeText.toLowerCase().includes('v3.9.0')) {
-    throw new Error(`FAIL: Hero badge expected v3.9.0, got ${badgeText}`);
+  if (!badgeText.toLowerCase().includes('v3.10.0') && !badgeText.toLowerCase().includes('v3.9.0')) {
+    throw new Error(`FAIL: Hero badge expected v3.10.0, got ${badgeText}`);
   }
 
   // Check Section 1 subtabs & headings
