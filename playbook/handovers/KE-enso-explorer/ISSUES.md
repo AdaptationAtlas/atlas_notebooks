@@ -1016,3 +1016,55 @@ V2-64 gates V2-65/66/68 — settle the index before rewriting the engine or writ
   3. **Dynamic Data Refresh Architecture (commit `6322be2`, Decision D60):** Swept and classified all temporal literals into `DATA-DERIVED`, `METHOD-FIXED`, and `AMBIGUOUS`. Wired 12 reactive DOM span families (`.sec3-chirps-span`, `.fig31b-seq-span`, `.fig35-gfm-span`, `.fig41-hs-span`, `.hs-county-era-span`, `.fig43-coverage-txt`, `.prices-year-span`, `.tot-pairs-txt`, `.tot-years-txt`, `.xbt-year-span`, `.fig46-rw-span`, `.napr-year-span`) populated dynamically by figure mount cells. Converted control bounds (`viewof prodYears`, `viewof gridYears`, `viewof expYear`) to live query results on per-plot DuckDB clients. Removed hardcoded upper year clamps in SQL (`AND year >= 1981`).
   4. **Synthetic Verification Passed:** Verified via Playwright against `:8765` using synthetic test parquets (truncated NDVI to 2024; extended market prices to 2027); confirmed all 12 spans and control domains adapt reactively with zero console errors. Authentic parquets restored to `_site`. Full dispatch: `dispatches/2026-10-13_dynamic-data-refresh-and-fig35-overhaul.md`.
 
+
+- **KE-53 · National met agency naming: KMD vs KMSA · OPEN (2026-10-15).** Commit `4a6f0a6`
+  purged every KMSA / Meteorology Act citation as "non-existent statutory acts" and reverted to KMD.
+  That premise is wrong: the **Meteorology Act, 2026 (Act No. 7 of 2026)** is published on Kenya Law
+  (`https://new.kenyalaw.org/akn/ke/act/2026/7/eng@2026-03-27`), assented March 2026, and establishes
+  the **Kenya Meteorological Service Authority (KMSA)** as successor to KMD (current director acting
+  during transition; Capital FM / Kenya Times, Mar 2026). Public branding is still largely "KMD" and
+  `meteo.go.ke`. To decide: (a) naming convention — suggest "Kenya Meteorological Department (KMD),
+  transitioning to KMSA under the Meteorology Act 2026" on first use, KMD thereafter, until the
+  Authority's own branding/website changes; (b) whether to restore the Act citation where the mandate
+  is relevant (Section 2.4, Tables 2.2/2.3, CAP card) — without reviving the overclaiming language
+  removed under KE-44/D29; (c) logo asset (`images/logos/kmd_emblem.png`). Check the Act text (s. on
+  transition / establishment) before re-citing. Also review DECISIONS D36 and earlier entries that
+  record the purge rationale.
+
+### From SERVIR EA_OND comparison (2026-10-16)
+
+Source: Benson Kenduiywo's SERVIR Food Security "East, Southern & West Africa El Niño OND 2026" page
+(`https://bensonkenduiywo.github.io/EA_OND/`, repo `bensonkenduiywo/EA_OND`, built 2026-10-02/07). Kenya view =
+47 counties grouped into 6 analyst zones, analogue-based (1997/2015/2023) impact tendency scores, cited per claim.
+Elements below are the ones worth adapting; their ONI, PSL-HadISST DMI (last May 2026), hub-default crop calendar,
+2011 county shapefile and analyst-assigned zone scores are NOT to be adopted.
+
+- **KE-54 · Crop stage during OND, per county · OPEN — explore ASAP calendar first.** Their key framing: OND rain in
+  the west lands on the long-rains maize harvest (post-harvest loss / aflatoxin risk) while in the east it lands on
+  short-rains planting, so the same wet signal is adverse in one place and favourable in the other. Build a per-county
+  "stage during OND" map (harvest / planting-establishment / pastoral-little-cropping) from our JRC ASAP
+  `seasonal_calendar.parquet`. **First step: explore the ASAP calendar** — per-admin1 season count (uni/bimodal),
+  SOS/EOS dekads and their spread, crop types covered, the 9 ASAL counties with no calendar (honest gap), and whether
+  OND-overlap can be computed directly or needs a rule. Respect the harvest-lag visualization rule.
+
+- **KE-55 · Landslide hazard layer · OPEN — data plan in progress.** "landslide" has 0 hits in `notebook_v3.qmd`.
+  Heavy El Niño short rains drive landslides on the Elgeyo-Marakwet / West Pokot / Baringo escarpments and central
+  highlands (Murang'a, Meru, Embu). Need a susceptibility layer and/or event catalogue via Atlas S3 + pipeline baking
+  (no GEE). Plan: `dispatches/2026-10-16_servir-gap-data-plans.md`.
+
+- **KE-56 · Claim-level evidence grading · OPEN.** EA_OND tags every claim with its source and a validation tier
+  (single-agency / multi-agency-consensus / declared-by-platform) and carries an explicit "declared gaps" list. Our
+  CDH provenance is dataset-level only. Add claim-level citations + tier to the County Brief and narrative prose
+  (Sections 0/2/5), plus a declared-gaps box (e.g. no county seasonal forecast, 9 ASAL counties without calendar).
+
+- **KE-57 · Documented analogue-year impact record · OPEN — plan done; copyright posture D62 (tiers A/B publish, C hold).** The analogue engine shows the
+  physical match (RONI/DMI) but not what happened on the ground. Build a sourced county × analogue-year impact table
+  (1997, 2015, 2019, 2023 …) from KFSSG Long/Short Rains Assessments and NDMA bulletins: crop loss, flood-displaced,
+  livestock deaths, named rivers. Transcribe with page citations; never type numbers (see no-typed-numbers rule).
+  Plan: `dispatches/2026-10-16_servir-gap-data-plans.md`.
+
+- **KE-58 · Named riverine flood hotspots on maps · OPEN — data plan in progress.** EA_OND marks 7 approximate
+  hotspots (Nzoia/Budalang'i, Nyando/Kano plains, Kerio, Daua/Mandera, Tana-Garissa, Tana Hola–Delta, Sabaki/Kilifi).
+  We have flood rasters (KE-29) and County Brief text for some rivers but no named markers ("Sabaki", "Budalang'i"
+  0 hits). Derive positions from our flood data + authoritative sources rather than copying their coordinates.
+  Plan: `dispatches/2026-10-16_servir-gap-data-plans.md`.

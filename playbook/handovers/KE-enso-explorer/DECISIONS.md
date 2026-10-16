@@ -858,3 +858,14 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
      - Automated CI release suite (`tools/ci_release_assertions.py`) verified all 18 academic DOIs, 5 served parquet schemas, and cross-tab value equality assertions passed (rc=0).
      - Playwright live deployment verification on `https://peetmate.github.io/ke-enso-explorer/` passed with 0 console errors and confirmed that deferred parquets are only requested upon active tab navigation.
 
+
+## D62 — SERVIR-gap data plans: copyright, ODbL and ReliefWeb (2026-10-16)
+- **DECIDED (Pete, 2026-10-16; KE-55/57/58).** Plan: `dispatches/2026-10-16_servir-gap-data-plans.md`.
+  1. **NDMA / KFSSG content (KE-57, KE-58):** derive information without breaching copyright, using the four-tier posture from
+     `data/KE-enso-explorer/_sources/valuation_evidence/ndma_licence_assessment.md`.
+     - **Publish:** derived indicators and coded facts (tier A) and pointers with no values (tier B).
+     - **Hold:** exact transcribed values stay local until NDMA gives written permission (tier C).
+     - **Never publish:** snippets or PDFs (tier D).
+     - **Prefer open alternatives** for the same facts (IPC population by phase, IOM DTM, DesInventar, OCHA) where their licences allow. SRA/LRA then serve as corroboration rather than the value source.
+  2. **ODbL accepted** for `flood_hotspots.geojson` (OSM river names). Attribution "© OpenStreetMap contributors, ODbL" in meta and caption.
+  3. **ReliefWeb API appname approved.** Pete registers it (suggested `cgiar-ke-enso-explorer`) to unlock OCHA / Kenya Red Cross situation reports.
