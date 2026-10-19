@@ -869,3 +869,16 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
      - **Prefer open alternatives** for the same facts (IPC population by phase, IOM DTM, DesInventar, OCHA) where their licences allow. SRA/LRA then serve as corroboration rather than the value source.
   2. **ODbL accepted** for `flood_hotspots.geojson` (OSM river names). Attribution "© OpenStreetMap contributors, ODbL" in meta and caption.
   3. **ReliefWeb API appname approved.** Pete registers it (suggested `cgiar-ke-enso-explorer`) to unlock OCHA / Kenya Red Cross situation reports.
+
+## D63 — Agricultural & Pastoral Economic Valuation Engine Architecture & Beta Data Governance (2026-10-19)
+- **APPROVED & IMPLEMENTED (2026-10-19; v3.11.0, build 3031901).** Implementation of Section 1.2 Interactive Valuation Engine (`notebook_v3.qmd`):
+  1. **Stock-Flow Decoupling & Pastoral Asset Rectification:** Formally decouples standing capital stock (live animal asset wealth at risk from severe multi-season droughts) from annual production flow ("valued commodities": commercial offtake turnover, milk yields, crop harvests, and official livestock products). Corrects global gridded models (IFPRI MapSPAM / FAO GLW4) that severely misvalued pastoralist wealth by omitting camels and treating capital as annual flow.
+  2. **Comprehensive Species Scope & Audited Parameters:** Reintegrates camels (283k head in Marsabit representing $108M standing capital and $49M annual flow) alongside cattle, goats, sheep, donkeys, pigs, and poultry. Integrates zone-specific lactation coefficients (arid 55 L/head/yr, semi-arid 100 L/head/yr, highland dairy 800 L/head/yr) and offtake rates parameterized against NDMA county bulletins, KNBS NAPR agricultural balances, and empirical rangeland audits.
+  3. **Interactive Sensitivity Controls & High-Grade Dairy Share:** Exposes real-time user sensitivity overrides for crop and livestock prices, offtake rates, currency toggles (KES / USD with custom FX), and the high-grade dairy cow quality share ($s \in [0.05, 0.95]$, default 0.323), allowing county livestock officers to reflect local herd demographics.
+  4. **Constrained Dasymetric Constituency Disaggregation:** Apportions official KNBS county totals across all 290 IEBC parliamentary constituencies using high-resolution spatial priors (FAO GLW4 1km grids, RCMRD arid rangeland grazing suitability masks, and CropGRIDS physical areas), strictly preserving the county sum identity ($\sum \text{Constituency} \equiv \text{County Total}$).
+  5. **Beta Data Governance & Zero Open-Access Release:** In accordance with copyright and intellectual property standards (§5b; pending NDMA formal licensing in Issue #51):
+     - Displays mandatory Beta Review Edition disclaimer banner at the head of Section 1.2.
+     - Zero CGIAR Data Hub records and zero upload to Atlas S3 (`s3://digital-atlas`).
+     - Zero bulk CSV download affordances or download buttons for `economic_valuation_*` files.
+     - Hosted publicly but unpromoted without password protection for reviewer access.
+

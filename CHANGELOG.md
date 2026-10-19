@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ---
 
+## [3.11.0] - 2026-10-19
+
+### Added
+- **Interactive Agricultural & Pastoral Economic Valuation Engine (Section 1.2)**: Participatory monetization of official county production balances and livestock census headcounts with customizable prices, offtake rates, currency toggles, and constituency disaggregation.
+- **Stock-Flow Decoupling Architecture**: Formally decouples standing herd capital stock (live animal asset wealth at risk from multi-season droughts) from annual production flow ("valued commodities": commercial offtake turnover, milk yields, crop harvests, and official livestock products).
+- **Comprehensive Species Scope & Camel Integration**: Reintegrates camels (283k head in Marsabit representing $108M standing capital and $49M annual flow) alongside cattle, goats, sheep, donkeys, pigs, and poultry.
+- **Audited Lactation & Offtake Parameters**: Zone-specific lactation coefficients (arid 55 L/head/yr, semi-arid 100 L/head/yr, highland dairy 800 L/head/yr) and offtake rates parameterized against NDMA county bulletins, KNBS NAPR agricultural balances, and empirical rangeland audits.
+- **High-Grade Dairy Share Sensitivity Control**: Interactive sensitivity input for high-grade dairy cow quality share ($s \in [0.05, 0.95]$, default 0.323), allowing county livestock officers to adjust local herd demographics.
+- **Constrained Dasymetric Constituency Disaggregation**: Spatial allocation across all 290 IEBC parliamentary constituencies using FAO GLW4, RCMRD rangeland grazing suitability, and CropGRIDS physical areas, strictly preserving county sum identities ($\sum \text{Constituency} \equiv \text{County Total}$).
+- **Beta Data Governance Compliance**: Displays mandatory Beta Review Edition disclaimer banner, omits bulk CSV downloads, and enforces zero open-access release pending formal NDMA licensing (Decision D63).
+
+### Changed
+- **KNBS NAPR & AFA Source Parquet Ingestion**: Integrated corrected KNBS NAPR county production, livestock headcounts, livestock products, and AFA rice tables, filtering unverified 2021 milk/meat records.
+
+---
+
 ## [3.10.0] - 2026-10-15
 
 ### Added
