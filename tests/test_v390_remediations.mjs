@@ -155,6 +155,40 @@ const URL = 'http://localhost:4333/notebooks/KE-enso-explorer/notebook_v3.html';
   }
   await page.locator('#tab-impacts').screenshot({ path: `${ARTIFACT_DIR}/v390_sec4_subtabs_and_card.png` });
 
+  // 6b. Verify Section 4.1 Sector Switching & Data Rendering (Crops, Livestock, Products)
+  console.log('--- 6b. Testing Section 4.1 Sector Switching & Non-Empty Renders ---');
+  const sec31ContentHost = page.locator('#sec31ContentHost');
+  let contentText = await sec31ContentHost.innerText();
+  if (contentText.includes('No surveyed production records') || contentText.includes('(no data)')) {
+    throw new Error('FAIL: Section 4.1 Crops has no data or blank chart');
+  }
+  console.log('PASS: Section 4.1 Crops renders data successfully.');
+
+  // Test Livestock sector
+  const livestockBtn = page.locator('#sec4ToolbarHost button:has-text("Livestock"), #sec4ToolbarHost label:has-text("Livestock")').first();
+  await livestockBtn.click();
+  await page.waitForTimeout(2000);
+  contentText = await sec31ContentHost.innerText();
+  if (contentText.includes('No surveyed production records') || contentText.includes('(no data)')) {
+    throw new Error('FAIL: Section 4.1 Livestock has no data or blank chart');
+  }
+  console.log('PASS: Section 4.1 Livestock renders data successfully.');
+
+  // Test Products sector
+  const productsBtn = page.locator('#sec4ToolbarHost button:has-text("Products"), #sec4ToolbarHost label:has-text("Products")').first();
+  await productsBtn.click();
+  await page.waitForTimeout(2000);
+  contentText = await sec31ContentHost.innerText();
+  if (contentText.includes('No surveyed production records') || contentText.includes('(no data)')) {
+    throw new Error('FAIL: Section 4.1 Products has no data or blank chart');
+  }
+  console.log('PASS: Section 4.1 Products renders data successfully.');
+
+  // Reset back to Crops
+  const cropsBtn = page.locator('#sec4ToolbarHost button:has-text("Crops"), #sec4ToolbarHost label:has-text("Crops")').first();
+  await cropsBtn.click();
+  await page.waitForTimeout(1000);
+
   // Switch to Pasture subtab to check Figure 4.2B tercile strip
   await page.evaluate(() => window.switchImpactSubTab ? window.switchImpactSubTab('subtab-rangeland') : null);
   await page.waitForTimeout(1000);

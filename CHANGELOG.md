@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - **Beta Data Governance Compliance**: Displays mandatory Beta Review Edition disclaimer banner, omits bulk CSV downloads, and enforces zero open-access release pending formal NDMA licensing (Decision D63).
 
 ### Changed
+- **Section 4.1 Resilience & Query Hardening (build 3031903)**: Encapsulated KNBS crop, livestock, and product DuckDB queries in defensive `try/catch` handlers with automatic schema fallbacks (supporting parquets with or without the `suspect` column), hardened `prodAll` and `prodNatlAll` array ingestion to prevent cross-sector Promise rejection cascades, filtered `(no data)` from initial commodity default picks, and integrated multi-sector automated browser assertions across Crops, Livestock, and Products.
 - **KNBS NAPR & AFA Source Parquet Ingestion**: Integrated corrected KNBS NAPR county production, livestock headcounts, livestock products, and AFA rice tables, filtering unverified 2021 milk/meat records.
 - **Housekeeping, Rule Alignment & Test Hardening (build 3031902)**: Saved the comprehensive scientific design system to `docs/style_guide_scientific_web_apps.md`, resolved branch and PR contradictions in `CLAUDE.md`, dynamicized CI release assertions and regression test suites against semver bumps and preview ports, eliminated emoji artifacts in developer scripts and `CLAUDE.md`, and added local backup paths to `.gitignore`.
 
