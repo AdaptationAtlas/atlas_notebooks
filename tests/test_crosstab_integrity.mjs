@@ -2,7 +2,7 @@ import { chromium } from '/tmp/pw-verify/node_modules/playwright/index.mjs';
 import fs from 'fs';
 
 const ARTIFACT_DIR = '/Users/pstewarda/.gemini/antigravity/brain/ef0a6d9e-a7e9-4d4b-b638-72992f6f90bf';
-const PORT = process.env.PORT || '8765';
+const PORT = process.env.PORT || '4333';
 const URL = `http://localhost:${PORT}/notebooks/KE-enso-explorer/notebook_v3.html`;
 
 const defaultExecPath = '/Users/pstewarda/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell';

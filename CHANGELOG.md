@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Changed
 - **KNBS NAPR & AFA Source Parquet Ingestion**: Integrated corrected KNBS NAPR county production, livestock headcounts, livestock products, and AFA rice tables, filtering unverified 2021 milk/meat records.
+- **Housekeeping, Rule Alignment & Test Hardening (build 3031902)**: Saved the comprehensive scientific design system to `docs/style_guide_scientific_web_apps.md`, resolved branch and PR contradictions in `CLAUDE.md`, dynamicized CI release assertions and regression test suites against semver bumps and preview ports, eliminated emoji artifacts in developer scripts and `CLAUDE.md`, and added local backup paths to `.gitignore`.
 
 ---
 

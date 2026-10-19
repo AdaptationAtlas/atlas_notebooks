@@ -33,16 +33,27 @@ Every bump MUST update all 6 points simultaneously:
 ---
 
 ## 2. Scientific & Editorial Tone
-- Maintain alignment with CGIAR / Global Methane Hub Cattle GHG Uncertainty standards:
-  - Epistemic humility: Use probabilistic framing for climate outlooks; acknowledge observational and model uncertainties.
-  - Deterministic procedural verbs for user interface guidance.
-  - Zero decorative emojis across all notebooks, templates, and UI components.
-  - Dual-audience phrasing where applicable: Operational planning guidance for county decision-makers alongside rigorous physical/mathematical formulations for climatologists.
+- Maintain strict alignment with the **Scientific & Policy Web Tool Design System** (`docs/style_guide_scientific_web_apps.md`) derived from CGIAR / Global Methane Hub Cattle GHG Uncertainty standards:
+  - **Design System Tokens**: Warm parchment canvas (`#F7F5F0`), deep forest green (`#2D6A4F` / `#1B4332`), slate grey (`#6B6B6B`), charcoal body text (`#1A1A1A`), semantic amber (`#FFF8E1` / `#FF6F00`), and error red (`#FDF0F0` / `#C1121F`).
+  - **Typography Architecture**: `DM Sans` (UI text, headings, body copy) paired with `JetBrains Mono` (numbers, codes, math formulas, tabular data).
+  - **Epistemic Humility**: Use probabilistic framing for climate outlooks; acknowledge observational and model uncertainties.
+  - **Deterministic Procedural Verbs**: Clear, action-oriented instructions for UI guidance.
+  - **Zero Decorative Emojis**: Exactly zero decorative emojis across all notebooks, templates, dispatches, and UI components.
+  - **Dual-Audience Phrasing**: Operational planning guidance for county decision-makers alongside rigorous physical/mathematical formulations for climatologists.
 
 ---
 
-## 3. Verification & Build Integrity
+## 3. Standing Architectural Decisions & Rule Locks
+- **Bill & Melinda Gates Foundation Visual Logo Prohibition (D58)**: Under NO circumstances may the Gates Foundation visual logo (`gates-foundation-logo.svg`, PNG, or any visual mark) appear anywhere on the platform (header, hero, cards, partner grid, footer). Text-only attribution is permitted where legally required.
+- **Year Range Bar Slider Rule Lock (D59)**: All year range filters across the entire notebook MUST use the dual-handle bar slider component (`dualRangeSlider([min, max], ...)`). Never use two separate number input boxes for year filtering.
+- **Beta Data Governance for Valuation Engine (D63)**: Section 1.2 economic valuation assets must carry the Beta Review Edition disclaimer banner, must NOT be uploaded to open-access S3 or CDH, and must NOT provide bulk CSV download buttons pending formal NDMA licensing.
+- **Partner Review Deployment Discipline (D29)**: STRICT RULE: Zero push and zero PR to `origin` (`AdaptationAtlas/atlas_notebooks`). Review editions deploy solely to Pete Steward's personal GitHub Pages repo (`peetmate/ke-enso-explorer`).
+
+---
+
+## 4. Verification & Build Integrity
 - Always verify changes before ending a turn:
-  1. Run relevant automated test suites (e.g. `node tests/test_v390_remediations.mjs`).
+  1. Run automated test suites (`node tests/test_section12_valuation_engine.mjs`, `node tests/test_crosstab_integrity.mjs`, `node tests/test_v390_remediations.mjs`, `python3 tools/ci_release_assertions.py`).
   2. Compile notebooks using Quarto (`quarto render notebooks/KE-enso-explorer/notebook_v3.qmd`).
   3. Confirm exit code is 0 and verify rendered output displays synchronized version and build numbers.
+
