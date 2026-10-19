@@ -26,7 +26,9 @@ UNIT = {"area": "ha", "production": "t", "value": "KSh", "head": "number",
 
 
 def norm(s):
-    return re.sub(r"\s+", " ", str(s)).lower().replace("-", " ").replace("'", "").replace(".", "").strip()
+    # collapse whitespace AFTER the hyphen -> space step: "Tharaka - Nithi" must become "tharaka nithi"
+    # (fixed 2026-10-15; before, it became "tharaka   nithi" and the county was silently dropped)
+    return re.sub(r"\s+", " ", str(s).lower().replace("-", " ").replace("'", "").replace(".", "")).strip()
 
 
 def cell(t):
@@ -55,12 +57,41 @@ def _rows_pymupdf(doc, pidx, rotated, yrange=None):
         for w in ws:
             groups[round(w[1] / 4) * 4].append(w)           # y-band = row
         pos = lambda w: w[0]                                # read left->right
-    return _merge_wrapped([sorted(((pos(w), w[4]) for w in groups[k])) for k in sorted(groups)])
+    return _merge_wrapped([sorted(((pos(w), _glyph(w[4])) for w in groups[k])) for k in sorted(groups)])
+
+
+# Printed county labels whose glyphs the PDF's broken font maps to the wrong code
+# points (verified against the rendered page; added 2026-10-16). NAPR 2024 prints
+# "Kilifi" on every county table in a subset font whose 'K' and 'f' glyphs decode
+# as '.' (U+002E) and 'ʢ' (U+02A2): PyMuPDF reads '.iliʢ', pdfplumber reads
+# '(cid:46)ili(cid:674)' (reversed on rotated pages). Unmapped, the token matched
+# no name pattern and the whole Kilifi row was dropped SILENTLY (not even `missed`).
+# Exact whole-token match only - never a fuzzy rule.
+# The same font breaks the bold "Total" label on rotated annex pages (verified on the
+# rendered pages): NAPR 2024 p56 cotton reads 'bTotal', p128 lint reads 'b7RtaO'.
+# Unmapped, the Total row was not found and the additivity gate went silently empty.
+GLYPH = {".iliʢ": "Kilifi", "bTotal": "Total", "b7RtaO": "Total"}
+
+
+def _glyph(t):
+    return GLYPH.get(t, t)
+
+
+def _cid_decode(t):
+    """pdfplumber '(cid:N)' -> chr(N) ONLY when that turns the whole token into a
+    GLYPH key; any other token is returned unchanged."""
+    if "(cid:" not in t:
+        return t
+    d = re.sub(r"\(cid:(\d+)\)", lambda m: chr(int(m.group(1))), t)
+    return d if d in GLYPH or d[::-1] in GLYPH else t
 
 
 def _rows_pdfplumber(pl, pidx, rotated, yrange=None):
     pg = pl.pages[pidx]
-    ws = pg.extract_words()
+    # drop words placed OFF the page: pdfplumber returns the facing page's text layer
+    # on some NAPR 2024 pages (p64 carries p65's Table 4.22 at x ~ 650 > width 595),
+    # which merges two tables onto one row and sank the dual-engine check (2026-10-16).
+    ws = [w for w in pg.extract_words() if w["x0"] < pg.width and w["top"] < pg.height]
     if yrange:
         ws = [w for w in ws if yrange[0] <= w["top"] <= yrange[1]]
     groups = collections.defaultdict(list)
@@ -74,7 +105,7 @@ def _rows_pdfplumber(pl, pidx, rotated, yrange=None):
         pos = lambda w: w["x0"]
     # pdfplumber returns glyphs of rotated (dir (0,-1)) text in reversed
     # character order; reverse each token so it matches PyMuPDF's reading.
-    txt = (lambda w: w["text"][::-1]) if rotated else (lambda w: w["text"])
+    txt = (lambda w: _glyph(_cid_decode(w["text"])[::-1])) if rotated else (lambda w: _glyph(_cid_decode(w["text"])))
     return _merge_wrapped([sorted(((pos(w), txt(w)) for w in groups[k])) for k in sorted(groups)])
 
 

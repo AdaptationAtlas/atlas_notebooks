@@ -15,7 +15,7 @@ Gate (a table is SERVED only if all hold):
 county-sum < Total is allowed (KNBS Totals exceed itemised counties for
 highland/minor crops, coffee). NO number is read or typed by a model.
 """
-import sys, csv, collections
+import sys, csv, collections, re
 import pyarrow as pa, pyarrow.parquet as pq
 import fitz, pdfplumber
 
@@ -109,8 +109,14 @@ CASH = [  # all 2024 edition
     # major cash crops: green-leaf tea + sugarcane (production only), both editions
     ("Tea (green leaf)", "2024", [72, 73], prod_only(Y24)),  # green-leaf table spans p73-74
     ("Tea (green leaf)", "2025", [88], prod_only(Y25)),
-    ("Sugarcane", "2024", [46], prod_only(Y24)),
-    ("Sugarcane", "2025", [98], prod_only(Y25)),
+    # NAPR 2024 T4.3 "Sugar Made by County" / NAPR 2025 T5.3.3 "Sugar Production by
+    # County" are SUGAR output (2021 sum 700,243 t), not cane - served as
+    # "Sugar (made)" (napr_fix_2026-10-15.md, U1). County CANE (area under cane +
+    # cane deliveries, 2019-2023) is NAPR 2024 Annex 12 p126 (rotated); 2024 county
+    # cane is not published (2025 edition: factory + national only).
+    ("Sugar (made)", "2024", [46], prod_only(Y24)),
+    ("Sugar (made)", "2025", [98], prod_only(Y25)),
+    ("Sugarcane", "2024", [125], blk(["area", "harvested", "production", "sugar"], YC)),
     # sisal quantity + value (2025 Table 5.4(b), 2021-2024)
     ("Sisal", "2025", [103], blk(["production", "value"], [2021, 2022, 2023, 2024])),
     # pyrethrum dry-flower production (kg -> tonnes), both editions
@@ -134,7 +140,10 @@ VSCALE = {"Macadamia": 1e6, "Groundnut": 1e6, "Sunflower": 1e6,
 # production-unit normalisation to tonnes (green-leaf tea is printed in kg)
 PSCALE = {"Tea (green leaf)": 0.001, "Pyrethrum": 0.001}
 # area-unit normalisation to hectares (bixa is printed in acres)
-ASCALE = {"Bixa": 0.404686}
+# pyrethrum area is ALSO printed in acres: NAPR 2024 Table 4.21 "Area under pyrethrum in acres
+# by county" (p64, "1Ha = 2.471 Acres"; text: 9,362 acres = "3.8 thousand hectares") and NAPR
+# 2025 Table 5.6.1 (p118, unit "Acres"). Served unconverted as area_ha until 2026-10-16.
+ASCALE = {"Bixa": 0.404686, "Pyrethrum": 0.404686}
 
 DOC = {"2024": (fitz.open(PDF24), pdfplumber.open(PDF24), "National-Agriculture-Production-Report-2024.pdf"),
        "2025": (fitz.open(PDF25), pdfplumber.open(PDF25), "National-Agriculture-Production-Report-2025.pdf")}
@@ -211,6 +220,40 @@ def validation_label(rep):
 
 import re as _re
 
+# citations for the parquets built by napr_build_livestock.py, napr_build_products.py
+# and napr_build_national.py (kept here because this script rewrites napr_sources.json)
+LIVESTOCK_CITES = [
+    {"commodity": "Livestock population (13 species)", "category": "livestock", "variables": "head",
+     "edition": "2023-24 edition", "table": "Annex 15-26: Population by county, 2021-2023 (pp.129-140)",
+     "page": 129, "validation": "additivity to each page's printed Totals row + county sum vs national "
+     "T6.1-T6.4(b) (napr_livestock_gate.csv) + pdfplumber token presence"},
+    {"commodity": "Livestock products (14)", "category": "product", "variables": "quantity, value (KSh)",
+     "edition": "2023-24 edition", "table": "Annex 27: Livestock products by county (pp.141-156; pages "
+     "headed 2021/2022 hold 2022/2023 data, p141 = 2021 quantities)", "page": 141,
+     "validation": "additivity to printed Total + value = qty x price + year label vs national T6.6-T6.8 "
+     "(napr_products_gate.csv); suspect flags"},
+    {"commodity": "National livestock, products, sugarcane", "category": "national",
+     "variables": "population, production, value, slaughter, cane", "edition": "2023-24 + 2024-25 editions",
+     "table": "T4.2, T4.4, T6.1-T6.8 (2024 ed); T5.3.2, T5.3.5, T7.1-T7.12 (2025 ed)", "page": 95,
+     "validation": "printed totals = sum of parts + completeness; cross-edition revisions reported "
+     "(napr_national_gate.csv)"},
+]
+
+
+# Citation overrides, keyed (crop, edition). _title() cannot read these captions:
+# p125 and p89 (NAPR 2024) print them in a broken subset font (p125 decodes as
+# "$nne[ .. &Oean &Rʡee 3rRdXFtiRn Ey &RXnty"), and p47 carries two captions, the
+# first of which (T4.2, national cane) is not the table served (T4.3). Each string was
+# checked against the rendered page on 2026-10-16 and equals the live napr_sources.json.
+CITE_TITLE = {
+    ("Coffee", "2024"): "Annex 11: Clean Coffee Production by County, Crop Year",
+    ("Sunflower", "2024"): "Table 5.8: Area under Sunflower, Production, and Value",
+    ("Sugar (made)", "2024"): "Table 4.3: Sugar Made by County, 2019-2023",
+    ("Sugarcane", "2024"): "Annex 12: Comparative performance of the sugar industry by county, 2019-2023",
+}
+CITE_VARNOTE = {"Sugar (made)": " - sugar output", "Sugarcane": " - cane deliveries"}
+CITE_VALNOTE = {"Sugarcane": " (100% on all 20 columns; sugar == T4.3; cane == T4.2)"}
+
 
 def _title(edition, page, yrange=None):
     """the 'Table X.Y: ...' / 'Annex N: ...' caption for citation. Requires the
@@ -251,9 +294,11 @@ def build():
             vs = [m for m in ("area", "production", "value") if any(mm == m for mm, _ in layout)]
             cites.append({"commodity": crop, "category": "crop",
                           "variables": ", ".join({"area": "area (ha)", "production": "production (t)",
-                                                   "value": "value (KSh)"}[v] for v in vs),
-                          "edition": ED[edition], "table": _title(edition, pages[0], yrange),
-                          "page": pages[0] + 1, "validation": validation_label(rep)})
+                                                   "value": "value (KSh)"}[v] for v in vs)
+                          + CITE_VARNOTE.get(crop, ""),
+                          "edition": ED[edition],
+                          "table": CITE_TITLE.get((crop, edition)) or _title(edition, pages[0], yrange),
+                          "page": pages[0] + 1, "validation": validation_label(rep) + CITE_VALNOTE.get(crop, "")})
 
     # rebase: prefer 2025-edition value for a (crop,county,year,metric)
     best = {}
@@ -289,20 +334,26 @@ def build():
                         ("year", pa.int32()), ("area_ha", pa.float64()), ("production_t", pa.float64()),
                         ("value_ksh", pa.float64()), ("source_file", pa.string()), ("pdf_page", pa.int32()),
                         ("dual_ok", pa.bool_())])
+    # Correction (2026-10-16): NAPR 2024 Table 5.8 (p89) prints the 2023 sunflower value column 10x too large
+    # (Total 4,658 'KSh million') while the same page's text says "valued at KSh 466.0 million"; NAPR 2025 p135
+    # reprints 2023 as 490.7. Gate on both printed strings so the fix cannot fire on a different table.
+    _p89 = re.sub(r"\s+", " ", fitz.open(PDF24)[88].get_text())
+    if "valued at KSh 466.0 million" in _p89 and "Total 7,249 10,861 4,658" in _p89:
+        _n = 0
+        for r in out:
+            if r["crop"] == "Sunflower" and r["year"] == 2023 and "2024" in (r["source_file"] or "") and r["value_ksh"] is not None:
+                r["value_ksh"] = r["value_ksh"] / 10; _n += 1
+        print(f"  sunflower 2023 value /10 applied to {_n} rows (NAPR 2024 p89 text total KSh 466.0 million)")
+    else:
+        raise SystemExit("sunflower 2023 correction gate: NAPR 2024 p89 strings not found; review before rebuilding")
     pq.write_table(pa.Table.from_pylist(out, schema=schema), PARQUET)
     with open(REPORT, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(report[0].keys()))
         w.writeheader(); w.writerows(report)
 
     # citation table (crop x variable -> report table/page) + livestock/products
-    cites.append({"commodity": "Livestock population (13 species)", "category": "livestock",
-                  "variables": "head", "edition": "2023-24 edition",
-                  "table": "Annex 15-26: Population by county", "page": 129,
-                  "validation": "dual-engine (per page) + cross-year plausibility"})
-    cites.append({"commodity": "Livestock products (11)", "category": "product",
-                  "variables": "quantity, value (KSh)", "edition": "2023-24 edition",
-                  "table": "Annex 27: Livestock products by county", "page": 143,
-                  "validation": "value = quantity x unit-price + cross-year"})
+    for c in LIVESTOCK_CITES:          # livestock / products / national (built elsewhere)
+        cites.append(c)
     import json as _json
     cites.sort(key=lambda c: (c["category"], c["commodity"]))
     with open(f"{HERE}/napr_sources.json", "w") as f:
