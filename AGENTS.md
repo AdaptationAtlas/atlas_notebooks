@@ -82,7 +82,7 @@ Maintain strict separation between **UI Chrome & Editorial Tokens** and **Data V
   - Never render a separate `<details class="plot-caption-details"><summary>About this plot...</summary>` stacked above `<details class="enso-more-details">`. Instead, `plotFooter` injects `opts.about` as a `.plot-about-summary-banner` at the top of the card's single `<details class="enso-more-details">` body.
 - **Standardized Footer Action Stack & Zero Header Clutter**:
   - Card headers (`.enso-figure-header`) contain only the figure title/purpose on the left and view/mode toggles on the right. Never place redundant `.provenance-link-btn` (`Data & Methodology`) buttons in `.enso-figure-header`.
-  - `plotFooter` renders the caption on the left (`.plot-footer-caption`, `flex: 1 1 540px`) and a compact right-aligned vertical stack (`.plot-footer-actions`) containing: Row 1 (`Download` split-button + `Report issue`) and Row 2 (`Data sources & methods ↓`, which opens and scrolls to the card's single `<details class="enso-more-details">`).
+  - `plotFooter` renders the caption on the left (`.enso-figure-footer-note`) and a compact right-aligned vertical stack (`.enso-figure-footer-actions`) containing `Download` and `Data sources & methods ↓` (which opens and scrolls to the card's single `<details class="enso-more-details">`). Never render per-figure feedback hyperlinks inside `plotFooter`; all reviewer feedback uses the single unified Review Notes Dashboard (toggled via the right-hand `Review Mode` handle under `Plot Controls`).
 - **Verified Provenance Drawer Keys**:
   - Every `openMethodDrawer('<key>')` button inside `<details class="enso-more-details">` must reference a valid key in `data/KE-enso-explorer/provenance.json` and `helpers/provenanceDrawer.js`.
 
