@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031910**: Made Review Mode partner-generic ('Partner Review' instead of 'RCMRD Partner Review'), added '+ Select Section to Comment' and '+ Highlight Region' buttons directly inside the Review Notes Dashboard toolbar, and logged the 2026-10-20 review backlog in playbook/handovers/KE-enso-explorer/REVIEW_BACKLOG_2026-10-20.md.
 - **Build 3031909**: Unified feedback into a single Review Notes Dashboard system by removing duplicate per-figure feedback links from plotFooter and adding a dedicated Review Mode toggle button directly below Plot Controls on the right-hand sidebar.
 - **Build 3031908**: Fixed in-situ feedback localStorage persistence by invoking loadFeedbackNotes() on startup, before saving notes, and on opening the Review Notes Drawer; auto-show floating Notes badge whenever saved notes exist.
 - **Build 3031907**: Promoted deep live-DOM audit (test_deep_notebook_audit.mjs) to gating test, suppressed anonymous OJS cell-8 expression outputs, and synchronized skill definitions.

@@ -43,6 +43,7 @@
 ## Branch Management & Verification
 - `README.md` — current status + architecture (this file).
 - `DECISIONS.md` — settled decisions `D1` through `D64`.
+- `REVIEW_BACKLOG_2026-10-20.md` — logged in-situ review notes from 2026-10-20 (completed Review Mode improvements + 3 open follow-up items on under-figure clutter, repetitive sub-headings, and interpretive figure captions).
 - `ISSUES.md` — issue tracker and remediation log.
 - `dispatches/` — chronological session dispatches.
 - **Mandatory Verification Suite:**
