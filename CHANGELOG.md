@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031908**: Fixed in-situ feedback localStorage persistence by invoking loadFeedbackNotes() on startup, before saving notes, and on opening the Review Notes Drawer; auto-show floating Notes badge whenever saved notes exist.
 - **Build 3031907**: Promoted deep live-DOM audit (test_deep_notebook_audit.mjs) to gating test, suppressed anonymous OJS cell-8 expression outputs, and synchronized skill definitions.
 - **Build 3031906**: Deep cross-tab & live DOM consistency remediation: unified countyRainClim object lookup across Section 0 Executive Brief and Section 3 Countywide Baseline card (fixing fallback 133/185 mm and unweighted 243/203 mm discrepancies), updated remaining CHIRPS v2.0 strings to CHIRPS v3, capped Figure 3.4 COG raster grid upper year at 2025 to eliminate 2026 404 console errors, added unified single methodology foldouts to Section 2 cards (#section-mam-teleconnection, Table 2.2, Table 2.3, Table 2.1B), and purged decorative emojis and legacy KMSA/ticket tokens from release.json changelog modal entries.
 - **Build 3031905**: Consolidated design and execution ruleset, unified single methodology fold per card, provenance key resolution, and full notebook consistency remediation (Decision D64).
