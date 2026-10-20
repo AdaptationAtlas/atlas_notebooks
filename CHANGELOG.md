@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031912**: Fixed Highlight Mode selection box positioning (position: fixed instead of position: absolute) and high-contrast dashed outline so the drag rectangle is visible at any scroll depth and stays visible while composing a note.
 - **Build 3031911**: Fixed Review Mode toggle so turning off Review Mode hides the bottom-right review action buttons even when saved notes exist in localStorage or ?review=true was in the initial URL.
 - **Build 3031910**: Made Review Mode partner-generic ('Partner Review' instead of 'RCMRD Partner Review'), added '+ Select Section to Comment' and '+ Highlight Region' buttons directly inside the Review Notes Dashboard toolbar, and logged the 2026-10-20 review backlog in playbook/handovers/KE-enso-explorer/REVIEW_BACKLOG_2026-10-20.md.
 - **Build 3031909**: Unified feedback into a single Review Notes Dashboard system by removing duplicate per-figure feedback links from plotFooter and adding a dedicated Review Mode toggle button directly below Plot Controls on the right-hand sidebar.

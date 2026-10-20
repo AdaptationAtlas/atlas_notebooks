@@ -138,22 +138,23 @@ async function run() {
   });
   bad.length ? bad.forEach((b) => fail(`visible token -> ${b}`)) : pass('No visible NaN/undefined/[object Object]');
 
-  // 4b. Review Mode toggle visibility contract (even with saved notes in localStorage)
+  // 4b. Review Mode toggle visibility & highlight box fixed-positioning contract
   console.log('\n=== 4b. REVIEW MODE TOGGLE CONTRACT ===');
   const reviewCheck = await page.evaluate(() => {
     localStorage.setItem('ke_enso_feedback_items', JSON.stringify([{ id: 'test-1', comment: 'test note' }]));
     window.loadFeedbackNotes();
     window.toggleReviewMode(true);
     const dispOn = getComputedStyle(document.getElementById('fbFabContainer')).display;
+    const hlPos = getComputedStyle(document.getElementById('fbHighlightBox')).position;
     window.toggleReviewMode(false);
     const dispOff = getComputedStyle(document.getElementById('fbFabContainer')).display;
     localStorage.removeItem('ke_enso_feedback_items');
     window.loadFeedbackNotes();
-    return { dispOn, dispOff };
+    return { dispOn, dispOff, hlPos };
   });
-  (reviewCheck.dispOn === 'flex' && reviewCheck.dispOff === 'none')
-    ? pass(`Review Mode toggle shows (${reviewCheck.dispOn}) and hides (${reviewCheck.dispOff}) bottom-right FAB dock cleanly`)
-    : fail(`Review Mode toggle mismatch: on=${reviewCheck.dispOn}, off=${reviewCheck.dispOff}`);
+  (reviewCheck.dispOn === 'flex' && reviewCheck.dispOff === 'none' && reviewCheck.hlPos === 'fixed')
+    ? pass(`Review Mode toggle (${reviewCheck.dispOn}/${reviewCheck.dispOff}) & highlight box (${reviewCheck.hlPos}) verified`)
+    : fail(`Review Mode mismatch: on=${reviewCheck.dispOn}, off=${reviewCheck.dispOff}, hlPos=${reviewCheck.hlPos}`);
 
   // 5. Console / network errors
   console.log('\n=== 5. CONSOLE & NETWORK ===');
