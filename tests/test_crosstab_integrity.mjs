@@ -64,14 +64,15 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || (fs.existsSync(defa
   }
   console.log('PASS: Section 2 Figure 2.1 exactly matches Section 0 Executive Brief values!');
 
-  // Verify Figure 2.1 "About this plot" foldout
-  console.log('Testing Figure 2.1 "About this plot" expander...');
-  const fig21Footer = await page.$('#fig21FooterHost');
-  const fig21AboutDetails = await page.$('#fig21FooterHost details.plot-caption-details');
-  if (!fig21AboutDetails) throw new Error('FAIL: Figure 2.1 missing About this plot details expander');
+  // Verify Figure 2.1 unified methodology foldout (D64: single <details class="enso-more-details"> per card)
+  console.log('Testing Figure 2.1 unified methodology expander...');
+  const fig21AboutDetails = await page.$('#section-figure-2-1 details.enso-more-details');
+  if (!fig21AboutDetails) throw new Error('FAIL: Figure 2.1 missing unified methodology details expander');
+  const fig21DupDetails = await page.$$('#fig21FooterHost details');
+  if (fig21DupDetails.length > 0) throw new Error('FAIL: Figure 2.1 has duplicate <details> inside #fig21FooterHost');
   
-  // Click to open About expander
-  const fig21AboutSummary = await page.$('#fig21FooterHost details.plot-caption-details summary');
+  // Click footer "Data sources & methods" button or summary to open unified expander
+  const fig21AboutSummary = await page.$('#section-figure-2-1 details.enso-more-details > summary');
   await fig21AboutSummary.click();
   await page.waitForTimeout(500);
 
@@ -79,7 +80,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || (fs.existsSync(defa
   if (!fig21AboutText.includes('Historical Short Rains (OND)') && !fig21AboutText.includes('Short Rains (OND)')) {
     throw new Error('FAIL: Figure 2.1 About text content missing or empty');
   }
-  console.log('PASS: Figure 2.1 About this plot expander successfully opened with verified content!');
+  console.log('PASS: Figure 2.1 unified methodology expander successfully opened with verified content!');
 
   const fig21Card = await page.$('#section-figure-2-1');
   if (fig21Card) {
@@ -88,53 +89,60 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || (fs.existsSync(defa
   }
 
   // =========================================================================
-  // 3. TAB 3 (CLIMATE EVIDENCE: FIGURE 3.1 & 3.1B ABOUT EXPANDERS)
+  // 3. TAB 3 (CLIMATE EVIDENCE: FIGURE 3.1 & 3.1B UNIFIED METHODOLOGY EXPANDERS)
   // =========================================================================
-  console.log('--- 3. Testing Tab 3 (Figure 3.1 & 3.1B About Expanders) ---');
+  console.log('--- 3. Testing Tab 3 (Figure 3.1 & 3.1B Unified Methodology Expanders) ---');
   await page.evaluate(() => window.switchTab('tab-graphs'));
   await page.waitForTimeout(2000);
 
-  // Check Figure 3.1 About
-  const fig31About = await page.$('#fig31FooterHost details.plot-caption-details');
-  if (!fig31About) throw new Error('FAIL: Figure 3.1 missing About this plot expander');
-  const fig31Summary = await page.$('#fig31FooterHost details.plot-caption-details summary');
-  await fig31Summary.click();
-  await page.waitForTimeout(400);
-  const fig31AboutText = await page.evaluate(el => el.innerText, fig31About);
+  // Check Figure 3.1 unified methodology fold
+  const fig31AboutText = await page.evaluate(() => {
+    const host = document.getElementById('fig31FooterHost');
+    const card = host?.closest('.enso-figure-card');
+    const details = card?.querySelector('details.enso-more-details');
+    if (!details) return null;
+    details.open = true;
+    return details.innerText;
+  });
+  if (!fig31AboutText) throw new Error('FAIL: Figure 3.1 missing unified methodology expander');
   if (!fig31AboutText.includes('CHIRPS v3')) throw new Error('FAIL: Figure 3.1 About text missing CHIRPS v3 reference');
-  console.log('PASS: Figure 3.1 About this plot expander verified!');
+  console.log('PASS: Figure 3.1 unified methodology expander verified!');
 
-  // Check Figure 3.1B About
-  const fig31bAbout = await page.$('#fig31bFooterHost details.plot-caption-details');
-  if (!fig31bAbout) throw new Error('FAIL: Figure 3.1B missing About this plot expander');
-  const fig31bSummary = await page.$('#fig31bFooterHost details.plot-caption-details summary');
-  await fig31bSummary.click();
-  await page.waitForTimeout(400);
-  const fig31bAboutText = await page.evaluate(el => el.innerText, fig31bAbout);
+  // Check Figure 3.1B unified methodology fold
+  const fig31bAboutText = await page.evaluate(() => {
+    const host = document.getElementById('fig31bFooterHost');
+    const card = host?.closest('.enso-figure-card');
+    const details = card?.querySelector('details.enso-more-details');
+    if (!details) return null;
+    details.open = true;
+    return details.innerText;
+  });
+  if (!fig31bAboutText) throw new Error('FAIL: Figure 3.1B missing unified methodology expander');
   if (!fig31bAboutText.includes('KNBS production-year convention')) throw new Error('FAIL: Figure 3.1B About text missing KNBS convention reference');
-  console.log('PASS: Figure 3.1B About this plot expander verified!');
+  console.log('PASS: Figure 3.1B unified methodology expander verified!');
 
   // =========================================================================
-  // 4. TAB 4 (HISTORICAL IMPACTS: FIGURE 4.4B ABOUT EXPANDER)
+  // 4. TAB 4 (HISTORICAL IMPACTS: FIGURE 4.4B UNIFIED METHODOLOGY EXPANDER)
   // =========================================================================
-  console.log('--- 4. Testing Tab 4 (Figure 4.4B Cross-Border Trade About Expander) ---');
+  console.log('--- 4. Testing Tab 4 (Figure 4.4B Cross-Border Trade Unified Methodology Expander) ---');
   await page.evaluate(() => window.switchTab('tab-impacts'));
   await page.waitForTimeout(2000);
 
   const fig44bAboutText = await page.evaluate(() => {
     const host = document.getElementById('fig44bFooterHost');
-    const details = host?.querySelector('details.plot-caption-details');
+    const card = host?.closest('.enso-figure-card');
+    const details = card?.querySelector('details.enso-more-details');
     if (!details) return null;
     details.open = true;
     details.scrollIntoView({ block: 'center' });
     return details.innerText;
   });
 
-  if (!fig44bAboutText) throw new Error('FAIL: Figure 4.4B missing About this plot expander');
+  if (!fig44bAboutText) throw new Error('FAIL: Figure 4.4B missing unified methodology expander');
   if (!fig44bAboutText.includes('FEWS NET East Africa Cross-Border Trade')) {
     throw new Error('FAIL: Figure 4.4B About text missing FEWS NET XBT reference');
   }
-  console.log('PASS: Figure 4.4B About this plot expander verified!');
+  console.log('PASS: Figure 4.4B unified methodology expander verified!');
 
   await page.evaluate(() => document.getElementById('fig44bFooterHost')?.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(500);

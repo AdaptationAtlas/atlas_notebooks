@@ -1,6 +1,6 @@
 # KE-ENSO Explorer — data acquisition & storage manifest
 
-Repeatable record of every dataset powering `notebooks/KE-enso-explorer/notebook.qmd`: where it comes
+Repeatable record of every dataset powering `notebooks/KE-enso-explorer/notebook_v3.qmd`: where it comes
 from, how to re-acquire it, its licence, and where it is stored. Grouped by **source / series** (one
 report series = one dataset). Build scripts live in [`_sources/`](./_sources/).
 
@@ -172,10 +172,13 @@ non-authored datasets are tracked in
   (`notebook_v3.qmd` `totRows`) as median goat price (KES/head) ÷ median maize-grain price (KES/kg) per
   county-month. Being a ratio it is ambiguous alone — a fall can mean cheaper livestock **or** dearer
   grain, which imply opposite responses — so it must be read against both price legs.
-- **NDMA is not a source here.** No NDMA bulletin is ingested anywhere in this notebook. Earlier
-  "FEWS NET / NDMA" provenance strings were unsupported and were removed (2026-09-18). NDMA still
-  appears as an *institution* (KMSA bulletin co-authorship, the Table 4.3 advisory directory) — that is
-  a statement about those bodies, not about our data.
+- **FEWS NET price series vs. NDMA bulletins (D62 / D63):** The retail market price series in
+  `market_prices.parquet` is ingested from the FEWS NET Data Warehouse (`fdw.fews.net`), not directly
+  scraped from NDMA PDF bulletins. Earlier combined `"FEWS NET / NDMA"` provenance strings on the FEWS
+  price tables were removed (2026-09-18). NDMA's document index (`ndma_bulletin_index.parquet`, §15)
+  and derived pastoral lactation/offtake parameters in the Section 1.2 Valuation Engine (§18) are
+  governed separately under the 4-tier NDMA copyright posture (**Decision D62 / D63**). NDMA and the
+  Kenya Meteorological Department (KMD) are also cited in the institutional advisory directory.
 - **Files:** `ipc_county.parquet` · `market_prices.parquet` · `xbt_trade.parquet` (+`.meta.json`).
 
 ### 9. ACLED — conflict
@@ -196,7 +199,7 @@ non-authored datasets are tracked in
 ### 12. Exposure / value of production — MapSPAM + GLW4 (Atlas)
 - **Source/URL:** MapSPAM <https://mapspam.info/>; Gridded Livestock of the World 4 (FAO). Via Atlas hub.
 - **Reproducibility:** `_sources/parse_exposure.py` (git-transform). **Licence:** CC-BY.
-- **Files:** `exposure_vop.parquet` (+`.meta.json`).
+- **Files:** `exposure_vop.parquet` (+`.meta.json`), `exposure_totals.parquet`, `exposure_subcounty_lookup.parquet`.
 
 ### 13. JRC ASAP — crop calendar
 - **Source/URL:** <https://mars.jrc.ec.europa.eu/asap/>. **Reproducibility:** `_sources/parse_seasonal_calendar.py`
@@ -221,8 +224,8 @@ non-authored datasets are tracked in
 - **Caveat:** maize cross-check vs NAPR 2019–24 = r 0.94, median ratio 0.92–1.04/yr, but per-county
   vintages differ up to ~2× — never present HarvestStat and NAPR values as interchangeable.
   HarvestStat = historical/seasonal time series; NAPR = current-level facts.
-- **Files:** `harveststat_county_production.parquet` (+`.meta.json`). Not yet served by the notebook —
-  registered for the production×climate design (ISSUES KE-18 / V2-15 / V2-27).
+- **Files:** `harveststat_county_production.parquet` (+`.meta.json`). Served in Section 3 (Figure 3.1B
+  consecutive-season crop impact table) and Section 4 (Figures 4.1, 4.2, and 4.2B).
 
 ### 15. NDMA drought early warning bulletins (document index)
 - **Source:** National Drought Management Authority (NDMA) KnowledgeWeb document library —
@@ -230,18 +233,18 @@ non-authored datasets are tracked in
 - **URL:** <https://knowledgeweb.ndma.go.ke/Public/Resources/Default.aspx?ID=7> (and `ID=11`).
   Per-document PDF: `…/Library/doclink.aspx?document=<doc_uuid>`.
 - **Acquire → build:** `_sources/ndma_index_build.py` (self-fetching; `--selftest` first).
-  Reusable skill: `.claude/skills/harvest-ndma-bulletins`.
+  Reusable skill: `.agents/skills/harvest-ndma-bulletins` (and `.claude/skills/harvest-ndma-bulletins`).
 - **Reproducibility:** **git-full** — the script fetches from the live site and needs no OneDrive
-  input. First PDF-adjacent git-full dataset here. Caveat: git-full means reproducible *while the
-  site is up and unchanged*; `_sources/.ndma_cache/` (gitignored) is the mitigation and is the thing
-  to copy to D409 if NDMA changes the site.
-- **Licence:** **UNRESOLVED — do not assert.** No terms page, no `robots.txt`, no copyright notice;
-  absence of a notice is not a licence grant. This holds **metadata about public documents** plus
-  deep links back to NDMA's pages — citation and federation. It is **not** a settled basis for
-  republishing values extracted from the PDF bodies. Settle before any extraction phase.
+  input. Caveat: git-full means reproducible *while the site is up and unchanged*;
+  `_sources/.ndma_cache/` (gitignored) is the mitigation and is the thing to copy to D409 if NDMA
+  changes the site.
+- **Licence & 4-Tier Governance (Decision D62):** Governed under the 4-tier NDMA posture documented in
+  `_sources/valuation_evidence/ndma_licence_assessment.md`: Tier A (derived indicators/coded facts) and
+  Tier B (document pointers/metadata with no transcribed body values) may be published; Tier C (exact
+  transcribed values) are held in Beta Review pending written NDMA permission; Tier D (verbatim PDF
+  snippets/files) are never published.
 - **Coverage:** 3,513 documents — **3,406 county** bulletins (2012-08 → 2026-08, **23 ASAL
-  counties**) + **107 national** (2016-10 → 2026-08). **Index only: no PDF is downloaded or parsed
-  and no indicator value is extracted.**
+  counties**) + **107 national** (2016-10 → 2026-08).
 - **Three traps:**
   1. `uploaded_date` is the **upload** date, not the reference period — the back catalogue was bulk
      uploaded in Dec 2021, so 1,537 rows carry a 2021 upload date including bulletins referencing
@@ -250,33 +253,41 @@ non-authored datasets are tracked in
      twice at different offsets with the same grid key. The index carries one row per document;
      the duplicate uuids are recorded in `_sources/ndma_index_validation_report.csv`.
   3. **ASAL counties only — 23 of 47.** A missing county is structural, **never a zero**.
-- **Gate:** every sweep enumerates exactly the row count the site itself reports (checked per page
-  against the server's `Page n of N (M items)` echo); distinct documents + NDMA's repeat listings
-  reconcile to that row count; and a **second sweep under a different column sort surfaces zero new
-  documents**, which is what rules out offset paging silently dropping rows.
 - **Files:** `ndma_bulletin_index.parquet` (+`.meta.json`). Provenance:
   `_sources/ndma_index_validation_report.csv`, `_sources/ndma_index_ledger.csv`.
-  Not yet served by the notebook — `doc_uuid` is the join key for a later extraction phase.
+
+### 16. KNBS 2019 Population & Housing Census (Admin-1 Headcounts & Areas)
+- **Source:** Kenya National Bureau of Statistics (KNBS), *2019 Kenya Population and Housing Census: Volume I — Population by County and Sub-County* (November 2019).
+- **Reproducibility:** **git-full** (`_sources/` deterministic table).
+- **Licence:** KNBS official statistics — public; cite KNBS (2019).
+- **Coverage:** All 47 counties (national enumerated total: 47,564,296 persons; Marsabit: 459,785 persons across 70,944 km²; Turkana: 926,976 persons). Used as the canonical demographic and land-area denominator across Section 0 and Section 1 (`D48`).
+- **Files:** `population_knbs_census_adm1.parquet`.
+
+### 17. Empirical Hindcast Skill & LOOCV Verification Matrix (Decision D56)
+- **Source:** Derived via 45-year Leave-One-Out Cross-Validation (LOOCV, 1981–2025) over CHIRPS v3 seasonal precipitation (§6) and NOAA CPC RONI / PSL DMI ocean trajectories (§4).
+- **Acquire → build:** `python3 data/KE-enso-explorer/_sources/enso_hindcast_skill_build.py`.
+- **Reproducibility:** **git-full**.
+- **Coverage:** 576 rows across 48 spatial units (47 counties + National mean), 2 seasons (`OND`, `MAM`), 3 matching windows (`full_trajectory`, `lead_only`, `peak_only`), and $K \in \{5, 8\}$ nearest neighbours. Reports Ranked Probability Skill Score (`RPSS`), Heidke Skill Score (`HSS`), modal hit rate, Brier Skill Score (`BSS`), severe false alarm rate (`FAR`), and 3×3 confusion matrix counts.
+- **Files:** `enso_hindcast_skill.parquet`, `enso_hindcast_skill.json`.
+
+### 18. Agricultural & Pastoral Economic Valuation Engine (Decision D63 — Beta Governance)
+- **Source:** Synthesized county and constituency valuation tables combining KNBS NAPR 2024/25 audited balances (§1), FAO GLW4 / RCMRD rangeland suitability masks, CropGRIDS physical areas, and zone-specific pastoral lactation/offtake parameters (`_sources/build_economic_valuation.py`, `_sources/build_subcounty_valuation.py`).
+- **Reproducibility:** **git-full** (given repo inputs in `_sources/valuation_evidence/`).
+- **Governance (Decision D62 / D63):** **BETA REVIEW EDITION ONLY.** Pending formal NDMA licensing confirmation, these files carry a mandatory Beta Review Edition disclaimer banner in Section 1.2, must **NOT** be uploaded to open-access S3 (`s3://digital-atlas`) or the CGIAR Data Hub, and must **NOT** expose bulk CSV download buttons in the UI.
+- **Files:** `economic_valuation_county.parquet`, `economic_valuation_summary.parquet`, `economic_valuation_subcounty_weights.parquet`, `economic_valuation_parameters.json`.
+
+### 19. Subcounty Rainfall Climatology & Active KMD Advisories
+- **Source:** CHIRPS v3 subcounty seasonal normal extracts (`subcounty_rainfall_climatology.parquet`) and Kenya Meteorological Department (KMD) Common Alerting Protocol (CAP) feed (`kmd_cap_county_active.parquet`).
+- **Files:** `subcounty_rainfall_climatology.parquet`, `kmd_cap_county_active.parquet`.
 
 ### (Reference) county ↔ GAUL24 lookup
 `county_key.parquet` — join key (FAO GAUL 2024); not a standalone dataset.
 
 ---
 
-## State summary
-- **15 source-grouped datasets** (6 novel + 9 harmonized) from **28 parquet files** + 1 reference lookup.
-- Reproducible from git alone: **git-full** = the `enso_*` driver/outlook set (§4 self-fetch, §5 derived)
-  + `harveststat_county_production` (§14 self-fetch) + `ndma_bulletin_index` (§15 self-fetch).
-  **git-transform** = NAPR, GESI, AFA-rice, NDVI, XBT, exposure, ASAP (script in repo, raw on OneDrive).
-  **D409-only** = CHIRPS, FAOSTAT, IPC, market prices, ACLED, ReliefWeb, driver_indices.
-- `.meta.json` present for **all 26 parquet files** (written/refreshed 2026-08-07 by
-  `_sources/meta_build.py`; re-run after any dataset change). Each records source, URL, citation,
-  licence, method, coverage, columns, used_by.
-- Publicly reachable as GitHub blobs: all. Submitted to the CGIAR Climate Data Hub: **0**.
+## State summary (v3.11.0)
+- **19 source-grouped dataset families** across **34 parquet files** + JSON bundles in `data/KE-enso-explorer/`.
+- Reproducible from git alone (**git-full**): `enso_*` driver/outlook/hindcast sets (§4, §5, §17), `harveststat_county_production` (§14), `ndma_bulletin_index` (§15), `population_knbs_census_adm1` (§16), and `economic_valuation_*` (§18).
+- **git-transform**: NAPR, GESI, AFA-rice, NDVI, XBT, exposure, ASAP (script in repo, raw on OneDrive).
+- **D409-only**: CHIRPS, FAOSTAT, IPC, market prices, ACLED, ReliefWeb, `driver_indices` base columns.
 
-## To make fully repeatable + Hub-ready (open actions)
-1. ~~Add `.meta.json` for every dataset~~ **DONE (2026-08-07)** — all 26 via `_sources/meta_build.py`.
-2. Bring the **D409-only** acquisition steps into `_sources/` as scripts (or copy the D409 pipeline
-   scripts here) so CHIRPS/FAOSTAT/IPC/prices/ACLED/ReliefWeb/driver_indices are git-reproducible.
-3. Move raw sources to a versioned/citable store (or record exact source URLs + retrieval dates per file).
-4. Submit the novel datasets to the CGIAR Climate Data Hub against its metadata standard.

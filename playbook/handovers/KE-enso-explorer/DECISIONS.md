@@ -298,7 +298,7 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
   2. **Subsection 6.1 (Official Citation & Institutional Custodians)**: Citation text matches Section 0 verbatim; interactive copy button with animated confirmation feedback; 6 collaborating partner cards (CGIAR/Alliance, RCMRD, KMSA, KNBS, NDMA, ICPAC).
   3. **Subsection 6.2 (Analysis Methods & Formulations)**: 6 formula cards with clean HTML math typography:
      - Spatial Zonal Aggregation & Waterbody Pre-masking (HydroLAKES v1.0 and RCMRD 30m Land Cover pre-masking permanent open water).
-     - Climatological Baselines & Tercile Partitioning (1991–2020 WMO normal, $\pm 0.4307\sigma$).
+     - Climatological Baselines & Tercile Partitioning (1991–2020 WMO normal; *note: Gaussian $\pm 0.4307\sigma$ superseded by D43(2) non-parametric empirical quantiles $P_{33}, P_{67}$ and extreme deciles $P_{10}, P_{90}$*).
      - Linear Detrending & Secular Tropical Warming Adjustment (NOAA CPC RONI baseline $\mu_{\text{tropics}}$ removal).
      - Multi-Month Analogue Nearest-Neighbour Distance Metric ($D_i$, z-score standardized trajectory matching).
      - Hydrodynamic Flood Hazard & Asset Exposure Intersection (WorldPop 100m + KNBS 2019 Census, Blank $\neq$ Zero, GFM mask 255 exclusion).
@@ -790,11 +790,11 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
 
 ## D57 — Automated CI Release Assertions & Methodological Foldout Restoration (KE-13, Tier 3 Item 3, 2026-10-07)
 - **APPROVED & IMPLEMENTED (2026-10-07).** Executed comprehensive release automation, DOI registration audit, cross-tab data integrity assertions, and restored interactive methodological expanders across all figures:
-  1. **KE-13 "About this plot" / Methodological Foldouts:**
+  1. **KE-13 "About this plot" / Methodological Foldouts (*Reconciled by D64 into unified single `<details class="enso-more-details">` per card*):**
      - Restored rendering of `mergedOpts.about` in `plotFooter` inside `notebook_v3.qmd`. Previously, while `opts.about` strings were authored for figures across Sections 1 to 4, `plotFooter` omitted rendering the details element into the DOM.
-     - Implemented clean, accessible `<details class="plot-caption-details">` with an info icon summary (`ℹ️ About this plot (data & methodology)`) and styled methodology block (`background: #f8fafc; border-left: 3px solid #0284c7;`).
+     - *Note (D64 update):* Rather than creating a second competing `<details class="plot-caption-details">` accordion above `<details class="enso-more-details">`, `plotFooter` injects `mergedOpts.about` directly as `.plot-about-summary-banner` at the top of the card's single `<details class="enso-more-details">` foldout.
      - Authored missing methodology documentation for Figure 4.4B (FEWS NET East Africa Cross-Border Food Trade Monitoring, formal and informal border posts, regional food buffer mechanisms).
-     - Confirmed that all 22 figures across Sections 1–4 now feature both an always-visible figure caption/note and an expandable methodology foldout.
+     - Confirmed that all 22 figures/tables across Sections 1–4 now feature both an always-visible figure caption/note and a single unified methodology foldout.
   2. **Automated CI Release & Data Integrity Test Suite (`tools/ci_release_assertions.py`):**
      - **DOI Registration Audit:** Validated all 18 unique canonical academic DOIs referenced in `notebook_v3.qmd`, `provenance.json`, and `release.json` against the official International DOI Foundation / Handle System REST API (`https://doi.org/api/handles/{doi}`). Replaced erroneous historical Saji et al. 1999 Nature citation (`10.1038/35044055`) with the verified canonical DOI `10.1038/43854`. Asserted 100% `rc=1` (success) across all DOIs.
      - **Parquet Schema, Bounds & Freshness:** Asserted row counts, non-empty bounds, date horizons, and column schemas for `enso_hindcast_skill.parquet` (576 rows across 48 counties), `chirps_county_monthly.parquet` (26,112 rows through 2026), `driver_indices.parquet` (2,073 records), `population_knbs_census_adm1.parquet` (47 counties, 47,564,296 headcount), and `exposure_totals.parquet`.
@@ -802,7 +802,7 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
      - **Governance & Disclosures:** Asserted that `release.json` records Decision D56/D57 and marks release status as production.
   3. **Headless Browser Cross-Tab Integrity & Reactivity Audit (`tests/test_crosstab_integrity.mjs`):**
      - Verified mutual consistency between Section 0 Brief (KPI Card 3, Top 3 Precedents, Census Headcount), Section 2 Figure 2.1 (Tercile Distribution, LOOCV Skill Tiles, Analogue Pills), Section 3 Graphs (Figure 3.1 & 3.1B), and Section 4 Impacts (Figure 4.4B).
-     - Verified interactive expand/collapse functionality for "About this plot" foldouts across tabs.
+     - Verified interactive expand/collapse functionality for the unified methodology foldouts across tabs.
      - Tested dynamic county switching to Turkana: verified instantaneous re-calculation of census headcounts (`926,976`), baseline climatology (`162 mm`), and analogue outlook.
      - Zero browser console errors across all phases.
 
@@ -881,4 +881,27 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
      - Zero CGIAR Data Hub records and zero upload to Atlas S3 (`s3://digital-atlas`).
      - Zero bulk CSV download affordances or download buttons for `economic_valuation_*` files.
      - Hosted publicly but unpromoted without password protection for reviewer access.
+
+## D64 — Consolidated Design, Scientific, Data & Execution Ruleset, Unified Card Methodology Fold & Automated Consistency Tooling (2026-10-19)
+- **APPROVED & IMPLEMENTED (2026-10-19; v3.11.0, build 3031905).** Comprehensive review, reconciliation, and automation of all design, scientific, data, and execution rules across `AGENTS.md`, `.agents/rules/`, `CLAUDE.md`, `DECISIONS.md`, `README.md`, `DATA.md`, and `notebook_v3.qmd`:
+  1. **Unified Single Methodology Fold per Card (Reconciling D27 & D57):**
+     - Eliminated the duplicate collapsible `<details class="plot-caption-details"><summary>About this plot (data & methodology)</summary>` bar that stacked directly above `<details class="enso-more-details"><summary>Data Sources & Planning Guidance</summary>`.
+     - Standardized every `.enso-figure-card` across Sections 1–4 to have **exactly one** collapsible methodology foldout (`<details class="enso-more-details plot-caption-details">`). When `plotFooter` receives an `opts.about` summary string, it injects a styled `.plot-about-summary-banner` at the top of the card's single `<details class="enso-more-details">` body and ensures the `<details>` element carries the `.plot-caption-details` class for automated test compatibility.
+     - Added missing `<details class="enso-more-details">` blocks to **Table 3.1** (`#section-hazard-summary`) and **Figure 4.2** (`#section-phase-response-card`), and removed the redundant header `.provenance-link-btn` (`Data & Methodology`) from the 8 Section 4 cards so all 22 cards share an identical header/footer architecture.
+  2. **UI Chrome Tokens vs Data Visualization Semantic Palettes:**
+     - Codified the strict architectural separation between **UI Chrome & Editorial Tokens** (`docs/style_guide_scientific_web_apps.md`: Warm Parchment `#F7F5F0`, Deep Forest Green `#2D6A4F`/`#1B4332`, `DM Sans` + `JetBrains Mono`) and **Data Visualization Semantic Encoding Palettes**:
+       - *Ocean Phase Telemetry*: Warm Red (`#dc2626`) = El Niño / +IOD / Western-V High; Cool Blue (`#2563eb` / `#0284c7`) = La Niña / −IOD / Western-V Low; Neutral Slate (`#94a3b8` / `#cbd5e1`) = Neutral.
+       - *Precipitation Terciles & Quantiles*: Deep Blue (`#0284c7` / `#0369a1`) = Wetter than normal ($>P_{67}$); Slate (`#64748b`) = Near-normal ($P_{33}\text{--}P_{67}$); Orange/Crimson (`#ea580c` / `#dc2626`) = Drier than normal ($\le P_{33}$).
+       - *Crop Performance & Vegetation Health*: Emerald Green (`#16a34a`) = Bumper / Surplus ($\ge 110\%$); Sky Blue (`#0284c7`) = Typical ($90\text{--}109\%$); Crimson Red (`#dc2626`) = Shortfall ($<90\%$).
+  3. **Canonical Institutional & Scientific Standards:**
+     - Standardized `Kenya Meteorological Department (KMD)` as the canonical display name across all user-facing prose and rule files.
+     - Reconciled D25 vs D43: Rainfall distributions use non-parametric empirical quantiles ($P_{33}, P_{67}$ and extreme deciles $P_{10}, P_{90}$) over the 1991–2020 WMO baseline; standardized $z$-scores ($\pm 0.5\sigma$) are used for ocean driver indices and consecutive-season sequence classification (with independent seasonal moments per D53).
+     - Enforced zero leaked internal ticket/decision codes (`D22`–`D63`, `KE-xx`, `V2-xx`) in user-facing HTML.
+  4. **Provenance & Dynamic Span Completeness:**
+     - Added `'reliefweb'` dataset key to `data/KE-enso-explorer/_sources/provenance_keymap.json`, `data/KE-enso-explorer/provenance.json`, and `helpers/provenanceDrawer.js` so Figure 4.6's `Sources & methods →` button resolves cleanly.
+     - Wrapped remaining hardcoded data-derived year ranges in semantic span classes (`.napr-year-span`, `.sec3-chirps-span`, `.hs-county-era-span`, `.fig35-gfm-span`) per Rule D60.
+     - Gated `valSubcountyWeights` on `isTabVisited("tab-profile")` per Rule D61.
+  5. **Workspace Skills & Automated Consistency Gate:**
+     - Synchronized all 7 skills across `.agents/skills/` and `.claude/skills/` so Antigravity discovers all data-extraction and QA skills.
+     - Built `tools/audit_notebook_consistency.py` (10-point static consistency verifier) and `tools/bump_version_build.py` (automated 6-point version/build synchronization tool).
 

@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""
+Automated 10-Point Design, Scientific, Data & Execution Consistency Audit
+for the Kenya ENSO Explorer (notebooks/KE-enso-explorer/notebook_v3.qmd).
+
+Enforces consolidated rules from AGENTS.md and Decision D64:
+  1. 6-Point Version & Build Synchronization
+  2. D58 Strict Prohibition on Gates Foundation Visual Logos
+  3. D59 Year Range Dual-Handle Bar Slider Lock
+  4. Zero Decorative Emojis
+  5. Canonical Institutional Naming (KMD, zero KMSA)
+  6. Zero Leaked Internal Ticket / Decision Codes in User-Facing HTML
+  7. D64 Unified Single Methodology Fold per Card & Zero Header Provenance Clutter
+  8. Provenance Drawer Key Resolution Completeness
+  9. D60 Dynamic Semantic Span Coverage
+ 10. D61 Lazy Tab Query Gating & D63 Valuation Engine Beta Governance
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+QMD_PATH = ROOT / "notebooks" / "KE-enso-explorer" / "notebook_v3.qmd"
+RELEASE_JSON_PATH = ROOT / "data" / "KE-enso-explorer" / "release.json"
+PROVENANCE_JSON_PATH = ROOT / "data" / "KE-enso-explorer" / "provenance.json"
+PROVENANCE_JS_PATH = ROOT / "helpers" / "provenanceDrawer.js"
+CHANGELOG_PATH = ROOT / "CHANGELOG.md"
+
+
+def strip_ojs_and_comments(qmd_text: str) -> list[tuple[int, str]]:
+    """Return (line_number, line) for lines outside {ojs} fences, <script>, <style>, and HTML comments."""
+    lines = qmd_text.splitlines()
+    out: list[tuple[int, str]] = []
+    in_ojs = False
+    in_script = False
+    in_style = False
+    in_comment = False
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("```{ojs}") or stripped.startswith("```{python"):
+            in_ojs = True
+            continue
+        if in_ojs and stripped == "```":
+            in_ojs = False
+            continue
+        if "<script" in stripped:
+            in_script = True
+        if "</script>" in stripped:
+            in_script = False
+            continue
+        if "<style" in stripped:
+            in_style = True
+        if "</style>" in stripped:
+            in_style = False
+            continue
+        if in_comment:
+            if "-->" in stripped:
+                in_comment = False
+            continue
+        if "<!--" in stripped:
+            if "-->" not in stripped:
+                in_comment = True
+                continue
+            line = re.sub(r"<!--.*?-->", "", line)
+        if not in_ojs and not in_script and not in_style:
+            out.append((idx, line))
+    return out
+
+
+def main() -> int:
+    failures: list[str] = []
+    passed_checks: list[str] = []
+
+    if not QMD_PATH.exists():
+        print(f"CRITICAL: Missing {QMD_PATH}", file=sys.stderr)
+        return 1
+
+    qmd = QMD_PATH.read_text(encoding="utf-8")
+    release = json.loads(RELEASE_JSON_PATH.read_text(encoding="utf-8"))
+    prov = json.loads(PROVENANCE_JSON_PATH.read_text(encoding="utf-8"))
+    prov_js = PROVENANCE_JS_PATH.read_text(encoding="utf-8")
+    changelog = CHANGELOG_PATH.read_text(encoding="utf-8")
+
+    # -------------------------------------------------------------------------
+    # Check 1: 6-Point Version & Build Synchronization
+    # -------------------------------------------------------------------------
+    ver = release.get("version", "")
+    ver_disp = release.get("versionDisplay", "")
+    build = str(release.get("build", ""))
+    active_entries = [
+        v for v in release.get("availableVersions", []) if v.get("status") == "active"
+    ]
+    c1_errors = []
+    if ver_disp != f"v{ver}":
+        c1_errors.append(f"release.json versionDisplay ({ver_disp}) != v{ver}")
+    if len(active_entries) != 1:
+        c1_errors.append(f"release.json must have exactly 1 active entry, found {len(active_entries)}")
+    else:
+        ae = active_entries[0]
+        if ae.get("version") not in (ver, f"v{ver}") or str(ae.get("build")) != build:
+            c1_errors.append(
+                f"release.json active entry ({ae.get('version')}, {ae.get('build')}) != (v{ver}, {build})"
+            )
+
+    expected_snippets = [
+        (f'title="Click to view Version History &amp; What\'s New">v{ver}</span>', "Hero #heroVersionBadge"),
+        (f'title="Build Identifier">build {build}</span>', "Hero #heroBuildBadge"),
+        (f'<option value="notebook_v3.html" selected style="background: #0f172a; color: #ffffff;">v{ver}', "#versionSwitcher selected option"),
+        (f'<span>Version {ver} (<span id="sec0BuildText">build {build}</span>)</span>', "Section 0 citation version & build"),
+        (f"Release v{ver} &bull; CDH Schema v0.3.0", "Section 6.1 methodology badge"),
+        (f"<code>data/KE-enso-explorer/release.json</code> (v{ver} release manifest)", "Section 6 pipeline specification line"),
+        (f'Release v{ver} &bull; <span id="footerBuildText">build {build}</span>', "Global footer colophon"),
+        (f'const releaseVersion = releaseMeta?.versionDisplay || "v{ver}";', "OJS fallback version"),
+        (f'const releaseBuild = releaseMeta?.build ? `build ${{releaseMeta.build}}` : "build {build}";', "OJS fallback build"),
+    ]
+    for snippet, label in expected_snippets:
+        if snippet not in qmd:
+            c1_errors.append(f"Missing synchronized {label}: expected `{snippet}`")
+
+    if f"[{ver}]" not in changelog and build not in changelog:
+        c1_errors.append(f"CHANGELOG.md missing version [{ver}] or build {build}")
+
+    if c1_errors:
+        failures.extend([f"[Check 1: Version/Build Sync] {e}" for e in c1_errors])
+    else:
+        passed_checks.append(f"Check 1: 6-Point Version/Build Sync verified (v{ver}, build {build})")
+
+    # -------------------------------------------------------------------------
+    # Check 2: D58 Gates Foundation Visual Logo Prohibition
+    # -------------------------------------------------------------------------
+    if re.search(r"gates[-_]?foundation[-_]?logo|gates[-_]?logo\.(svg|png|jpg)", qmd, re.IGNORECASE):
+        failures.append("[Check 2: D58 Gates Logo] Prohibited Gates Foundation logo reference found in notebook_v3.qmd")
+    else:
+        passed_checks.append("Check 2: D58 Gates Foundation visual logo prohibition verified (0 occurrences)")
+
+    # -------------------------------------------------------------------------
+    # Check 3: D59 Year Range Dual-Handle Bar Slider Lock
+    # -------------------------------------------------------------------------
+    dual_slider_count = len(re.findall(r"dualRangeSlider\s*\(", qmd))
+    if dual_slider_count < 4:
+        failures.append(f"[Check 3: D59 Year Slider] Expected >= 4 dualRangeSlider() instances, found {dual_slider_count}")
+    else:
+        passed_checks.append(f"Check 3: D59 dualRangeSlider rule lock verified ({dual_slider_count} instances)")
+
+    # -------------------------------------------------------------------------
+    # Check 4: Zero Decorative Emojis (notebook_v3.qmd + release.json + provenance.json)
+    # -------------------------------------------------------------------------
+    rel_raw = RELEASE_JSON_PATH.read_text(encoding="utf-8")
+    prov_raw = PROVENANCE_JSON_PATH.read_text(encoding="utf-8")
+    decorative_emojis = re.findall(r"[\U0001F300-\U0001FAFF\u2728]", qmd + rel_raw + prov_raw)
+    if decorative_emojis:
+        failures.append(f"[Check 4: Zero Emojis] Found decorative emojis in notebook_v3.qmd/release.json/provenance.json: {set(decorative_emojis)}")
+    else:
+        passed_checks.append("Check 4: Zero decorative emojis verified across notebook_v3.qmd, release.json & provenance.json")
+
+    # -------------------------------------------------------------------------
+    # Check 5: Canonical Institutional Naming (KMD vs KMSA) & CHIRPS v3
+    # -------------------------------------------------------------------------
+    kmsa_matches = re.findall(r"\bKMSA\b", qmd + rel_raw + prov_raw)
+    chirps_v2_matches = re.findall(r"CHIRPS\s+v2(?:\.0)?", qmd + rel_raw + prov_raw)
+    if kmsa_matches:
+        failures.append(f"[Check 5: Canonical KMD] Found {len(kmsa_matches)} occurrences of non-canonical 'KMSA'")
+    if chirps_v2_matches:
+        failures.append(f"[Check 5: Canonical CHIRPS v3] Found {len(chirps_v2_matches)} occurrences of legacy 'CHIRPS v2.0'")
+    if "Array.isArray(countyRainClim)" in qmd:
+        failures.append("[Check 5: Climatology Contract] Found broken `Array.isArray(countyRainClim)` lookup (countyRainClim is an object)")
+    if not kmsa_matches and not chirps_v2_matches and "Array.isArray(countyRainClim)" not in qmd:
+        passed_checks.append("Check 5: Canonical KMD naming, CHIRPS v3 citations, and countyRainClim contract verified")
+
+    # -------------------------------------------------------------------------
+    # Check 6: Zero Leaked Internal Ticket / Decision Codes in User-Facing HTML
+    # -------------------------------------------------------------------------
+    leaked_codes = []
+    leak_regex = re.compile(r"(\bDecision\s+D\d+\b|\(D\d{2}\)|\bKE-\d{2}\b|\bV2-\d{2}\b|\bENSO-V3-\d+\b)")
+    for line_no, line in strip_ojs_and_comments(qmd):
+        if "<!--" in line and "-->" in line:
+            line = re.sub(r"<!--.*?-->", "", line)
+        m = leak_regex.search(line)
+        if m:
+            leaked_codes.append(f"L{line_no}: {m.group(0)} -> {line.strip()[:90]}")
+    # Also check OJS HTML strings for leaked ticket codes like V2-75 or (Decision D63)
+    for idx, line in enumerate(qmd.splitlines(), start=1):
+        if "<!--" in line or line.strip().startswith("//") or line.strip().startswith("*"):
+            continue
+        if re.search(r"(Tracked as <b>V2-\d+|See <b>V2-\d+|\(Decision D\d+\)|Project Rule D1 Notice)", line):
+            leaked_codes.append(f"L{idx} (OJS template): {line.strip()[:90]}")
+
+    if leaked_codes:
+        for lc in leaked_codes:
+            failures.append(f"[Check 6: Leaked Ticket/Decision Code] {lc}")
+    else:
+        passed_checks.append("Check 6: Zero leaked internal ticket/decision codes in user-facing HTML")
+
+    # -------------------------------------------------------------------------
+    # Check 7: D64 Unified Single Methodology Fold per Card & Zero Header Clutter
+    # -------------------------------------------------------------------------
+    c7_errors = []
+    if '<summary>About this plot (data & methodology)</summary>' in qmd:
+        c7_errors.append("Found legacy duplicate `<summary>About this plot (data & methodology)</summary>` in plotFooter")
+    if "plot-about-summary-banner" not in qmd:
+        c7_errors.append("Missing unified `.plot-about-summary-banner` injection in plotFooter")
+
+    # Check Section 1-4 figure cards for `<details class="enso-more-details"` and zero header `.provenance-link-btn`
+    lines = qmd.splitlines()
+    for i, line in enumerate(lines):
+        if '<div class="enso-figure-header">' in line:
+            header_block = "\n".join(lines[i : min(i + 28, len(lines))])
+            # Find closing of header
+            if "provenance-link-btn" in header_block:
+                c7_errors.append(f"L{i+1}: Found redundant `.provenance-link-btn` inside `.enso-figure-header`")
+
+    # Verify key static cards have enso-more-details
+    for card_id in ["section-mam-teleconnection", "section-kmd-advisories", "section-table-2-3", "section-hazard-summary", "section-phase-response-card"]:
+        pos = qmd.find(f'id="{card_id}"')
+        if pos == -1:
+            c7_errors.append(f"Card #{card_id} not found")
+        else:
+            snippet = qmd[pos : pos + 25000]
+            if 'class="enso-more-details' not in snippet:
+                c7_errors.append(f"Card #{card_id} is missing `<details class=\"enso-more-details\">`")
+
+    if c7_errors:
+        failures.extend([f"[Check 7: D64 Unified Card Fold] {e}" for e in c7_errors])
+    else:
+        passed_checks.append("Check 7: D64 Unified single methodology fold per card & clean card headers verified")
+
+    # -------------------------------------------------------------------------
+    # Check 8: Provenance Drawer Key Resolution Completeness
+    # -------------------------------------------------------------------------
+    known_keys = (
+        set(prov.get("datasets", {}).keys())
+        | set(prov.get("aliases", {}).keys())
+        | {e["key"] for e in prov.get("entries", []) if isinstance(e, dict) and "key" in e}
+    )
+    # Also include synthetic keys handled in provenanceDrawer.js (e.g., release_meta, reliefweb)
+    for syn_match in re.finditer(r"key\s*===\s*['\"]([a-zA-Z0-9_-]+)['\"]", prov_js):
+        known_keys.add(syn_match.group(1))
+    called_keys = set(re.findall(r"openMethodDrawer\(\s*['\"]([a-zA-Z0-9_-]+)['\"]\s*\)", qmd))
+    missing_keys = sorted(called_keys - known_keys)
+    invalid_prov = [e.get("key") for e in prov.get("entries", []) if isinstance(e, dict) and e.get("state") == "invalid"]
+    if missing_keys or invalid_prov:
+        if missing_keys:
+            failures.append(f"[Check 8: Provenance Keys] Unresolved openMethodDrawer keys: {missing_keys}")
+        if invalid_prov:
+            failures.append(f"[Check 8: Provenance State] Invalid state entries in provenance.json: {invalid_prov}")
+    else:
+        passed_checks.append(f"Check 8: All {len(called_keys)} openMethodDrawer() keys and provenance states resolve cleanly")
+
+    # -------------------------------------------------------------------------
+    # Check 9: D60 Dynamic Semantic Span Coverage
+    # -------------------------------------------------------------------------
+    required_spans = [
+        "sec3-chirps-span",
+        "fig31b-seq-span",
+        "fig35-gfm-span",
+        "fig41-hs-span",
+        "hs-county-era-span",
+        "fig43-coverage-txt",
+        "prices-year-span",
+        "tot-pairs-txt",
+        "tot-years-txt",
+        "xbt-year-span",
+        "fig46-rw-span",
+        "napr-year-span",
+    ]
+    missing_spans = [s for s in required_spans if s not in qmd]
+    if missing_spans:
+        failures.append(f"[Check 9: D60 Dynamic Spans] Missing semantic span classes: {missing_spans}")
+    else:
+        passed_checks.append(f"Check 9: All {len(required_spans)} D60 dynamic semantic span families present")
+
+    # -------------------------------------------------------------------------
+    # Check 10: D61 Lazy Tab Gating & D63 Valuation Beta Governance
+    # -------------------------------------------------------------------------
+    c10_errors = []
+    if 'id="valBetaBanner"' not in qmd:
+        c10_errors.append("Missing #valBetaBanner in Section 1.2")
+    if 'isTabVisited("tab-profile")' not in qmd:
+        c10_errors.append('Missing isTabVisited("tab-profile") lazy gate')
+    # Check rainPanel marginRight >= 140
+    rain_mr = re.findall(r"marginRight:\s*isAbsMode\s*\?\s*(\d+)\s*:\s*\d+", qmd)
+    for mr in rain_mr:
+        if int(mr) < 140:
+            c10_errors.append(f"rainPanel marginRight in AbsMode ({mr}px) is < 140px and will clip quantile labels")
+
+    if c10_errors:
+        failures.extend([f"[Check 10: D61/D63/Layout] {e}" for e in c10_errors])
+    else:
+        passed_checks.append("Check 10: D61 lazy tab gating, D63 beta governance & rainPanel label clearance verified")
+
+    # -------------------------------------------------------------------------
+    # Report Summary
+    # -------------------------------------------------------------------------
+    print("=" * 76)
+    print("KENYA ENSO EXPLORER — 10-POINT CONSISTENCY AUDIT (D64)")
+    print("=" * 76)
+    for msg in passed_checks:
+        print(f"  [PASS] {msg}")
+    if failures:
+        print("-" * 76)
+        for msg in failures:
+            print(f"  [FAIL] {msg}")
+        print("=" * 76)
+        print(f"AUDIT FAILED: {len(failures)} issue(s) detected.")
+        return 1
+
+    print("=" * 76)
+    print("AUDIT PASSED: 10/10 consistency gates verified with 0 issues.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

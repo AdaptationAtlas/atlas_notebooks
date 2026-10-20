@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031907**: Promoted deep live-DOM audit (test_deep_notebook_audit.mjs) to gating test, suppressed anonymous OJS cell-8 expression outputs, and synchronized skill definitions.
+- **Build 3031906**: Deep cross-tab & live DOM consistency remediation: unified countyRainClim object lookup across Section 0 Executive Brief and Section 3 Countywide Baseline card (fixing fallback 133/185 mm and unweighted 243/203 mm discrepancies), updated remaining CHIRPS v2.0 strings to CHIRPS v3, capped Figure 3.4 COG raster grid upper year at 2025 to eliminate 2026 404 console errors, added unified single methodology foldouts to Section 2 cards (#section-mam-teleconnection, Table 2.2, Table 2.3, Table 2.1B), and purged decorative emojis and legacy KMSA/ticket tokens from release.json changelog modal entries.
+- **Build 3031905**: Consolidated design and execution ruleset, unified single methodology fold per card, provenance key resolution, and full notebook consistency remediation (Decision D64).
 - **Interactive Agricultural & Pastoral Economic Valuation Engine (Section 1.2)**: Participatory monetization of official county production balances and livestock census headcounts with customizable prices, offtake rates, currency toggles, and constituency disaggregation.
 - **Stock-Flow Decoupling Architecture**: Formally decouples standing herd capital stock (live animal asset wealth at risk from multi-season droughts) from annual production flow ("valued commodities": commercial offtake turnover, milk yields, crop harvests, and official livestock products).
 - **Comprehensive Species Scope & Camel Integration**: Reintegrates camels (283k head in Marsabit representing $108M standing capital and $49M annual flow) alongside cattle, goats, sheep, donkeys, pigs, and poultry.

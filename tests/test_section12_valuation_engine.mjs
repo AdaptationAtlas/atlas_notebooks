@@ -1,7 +1,8 @@
 import { chromium } from '/tmp/pw-verify/node_modules/playwright/index.mjs';
 
 const ARTIFACT_DIR = '/Users/pstewarda/.gemini/antigravity/brain/ef0a6d9e-a7e9-4d4b-b638-72992f6f90bf';
-const URL = 'http://localhost:4333/notebooks/KE-enso-explorer/notebook_v3.html';
+const PORT = process.env.PORT || '4333';
+const URL = `http://localhost:${PORT}/notebooks/KE-enso-explorer/notebook_v3.html`;
 
 (async () => {
   console.log('=== RUNNING SECTION 1.2 VALUATION ENGINE ACCEPTANCE TEST SUITE ===');

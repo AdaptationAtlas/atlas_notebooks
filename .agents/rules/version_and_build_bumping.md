@@ -1,6 +1,7 @@
 ---
 name: version-and-build-bumping
 description: Enforce automatic version bumps (for major/feature updates) or build bumps (for minor fixes/updates) across all synchronization points with every code or content update.
+trigger: always_on
 always_on: true
 ---
 
