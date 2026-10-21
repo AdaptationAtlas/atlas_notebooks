@@ -114,4 +114,19 @@ Recovered from Chrome `localStorage` (`ke_enso_feedback_items`) on 2026-10-20.
   4. At the bottom of Page 2 (`.brief-doc-footer`), added a 2-column numbered reference key displaying references `[1]` through `[8]`, ensuring full auditability and citation clarity for both screen view and 2-page print/PDF export.
   5. In print stylesheets (`@media print`), `.brief-ref-pill` renders cleanly as superscript text `[1]` without background pills, and the floating return pill is hidden to preserve strict 2-page print compliance.
 
+### 10. Review Composer Viewport Clipping & Draggable Dialog — **COMPLETED (Build 3031917)**
+- **Source:** Pete Steward in-situ testing feedback (`2026-10-21`)
+- **Target:** `#fbComposerPanel`, `#fbComposerHeader`, `.fb-composer-popover`
+- **Verbatim Feedback:**
+  > *"review box seem to be cut-off at bottom of the screen, I cannot move it. Happens if I draw highlight too low on the page."*
+- **Root Cause:**
+  - The in-situ review composer (`#fbComposerPanel`) had expanded in height to ~500px after incorporating the multi-tier Category selector, 4 Priority levels, and quick chips.
+  - The vertical positioning logic previously used a hardcoded 340px offset: when a region was highlighted near the bottom of the viewport, the dialog was placed below the selection and clamped at `window.innerHeight - 350`, pushing the bottom ~150px (including the Save and Cancel buttons) off-screen.
+  - The dialog had `position: fixed` without dragging capabilities, making it impossible for the user to reposition it.
+- **Resolution Implemented:**
+  1. **Dynamic Viewport Measurement & Inversion**: `window.openComposer` now measures the panel's actual rendered height. If placing the dialog below the selection would clip the bottom of the screen, it automatically flips and renders **above** the selection (`r.top - panelHeight - 10`).
+  2. **Viewport Safety Clamping**: Strict mathematical bounds ensure `top` and `left` can never position any part of the panel outside the visible viewport (`16px <= top <= window.innerHeight - panelHeight - 16px`).
+  3. **Scrollable Dialog Body**: Added `max-height: calc(100vh - 24px)` to `.fb-composer-popover` and `overflow-y: auto` to `.fb-composer-body`, guaranteeing that even on very short laptop viewports, the composer never extends beyond the window and all controls remain accessible.
+  4. **Draggable Header**: Added pointer drag-and-drop handlers to `#fbComposerHeader` with visual `(drag to move)` guidance, allowing the user to click and smoothly drag the review dialog anywhere across the screen.
+
 
