@@ -178,10 +178,29 @@ def licence_link(rec: dict) -> str | None:
 def render_citation(rec: dict) -> dict | None:
     c = rec.get("citation")
     dois = [p["doi"] for p in (rec.get("related_publications") or []) if p.get("doi")]
+    accessed = rec.get("updated") or "2026-10-21"
     if not c:
         if rec.get("doi"):
-            return {"text": None, "url": f"https://doi.org/{rec['doi']}", "dois": dois}
-        return {"text": None, "url": None, "dois": dois} if dois else None
+            return {
+                "text": None,
+                "url": f"https://doi.org/{rec['doi']}",
+                "dois": dois,
+                "accessed": accessed,
+                "authors": [],
+                "year": None,
+                "title": rec.get("title"),
+                "publisher": None,
+            }
+        return {
+            "text": None,
+            "url": None,
+            "dois": dois,
+            "accessed": accessed,
+            "authors": [],
+            "year": None,
+            "title": rec.get("title"),
+            "publisher": None,
+        } if dois else None
     authors = c.get("authors") or []
     bits = []
     if authors:
@@ -192,7 +211,16 @@ def render_citation(rec: dict) -> dict | None:
         bits.append(str(c["title"]).rstrip(".") + ".")
     if c.get("publisher"):
         bits.append(str(c["publisher"]).rstrip(".") + ".")
-    return {"text": " ".join(bits) or None, "url": c.get("url"), "dois": dois}
+    return {
+        "text": " ".join(bits) or None,
+        "url": c.get("url"),
+        "dois": dois,
+        "accessed": c.get("accessed") or accessed,
+        "authors": authors,
+        "year": str(c.get("date")) if c.get("date") else None,
+        "title": str(c.get("title")) if c.get("title") else None,
+        "publisher": str(c.get("publisher")) if c.get("publisher") else None,
+    }
 
 
 def render_coverage(rec: dict) -> dict:

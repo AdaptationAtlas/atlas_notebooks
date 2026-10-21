@@ -56,15 +56,18 @@ Recovered from Chrome `localStorage` (`ke_enso_feedback_items`) on 2026-10-20.
   2. Rewrite all 25 figure/table captions (`plotFooter` captions and static `.plot-card-footer` notes) across Sections 1–4 to follow this interpretive contract.
   3. Add a dedicated check/skill (`ke-enso-audit-and-consistency` / figure documentation audit) that flags captions which merely repeat the card title/data sources or lack interpretive reading guidance.
 
-### 5. Metadata-Linked Dynamic Dataset Citations & Section 1 "Copy Citation" Button Trial — **OPEN**
+### 5. Metadata-Linked Dynamic Dataset Citations & Section 1 "Copy Citation" Button Trial — **COMPLETED (Build 3031920)**
 - **Source:** Pete Steward review feedback (`2026-10-21`, extracted from `/Users/pstewarda/Downloads/ENSO_Explorer_Review_Marsabit_2026-10-21.html`)
-- **Target:** Section 1 and global dataset citations
+- **Target:** Section 1, Provenance Drawer, and Section 6 Master Dataset Catalogue
 - **Verbatim Request:**
   > *"citations are important and it needs to be simple for the user to cite the information sources used in the notebook. We need to plan a strategy for making this simple for the user. I don't think we want to make major changes to the layout, but perhaps we could trial a copy citation button in section 1 - the citation should be linked to the dataset metadata it should not be that we need to hardcode it each time, however this does mean that when we update data we will need to update the "access date" type field in the meta-data for that data each time."*
-- **Follow-Up Action Plan:**
-  1. Design a metadata schema extension in `data/KE-enso-explorer/provenance.json` (or dataset manifests) with structured bibliographic fields: `title`, `author`, `year`, `publisher`, `doi`/`url`, and `accessDate` / `dataVersion`.
-  2. Update the data refresh pipelines (`update_drivers.py`, etc.) to touch `accessDate` automatically whenever parquets are refreshed.
-  3. Add an interactive trial "Copy Dataset Citation" action in Section 1 (e.g. in the Section 1.1 or 1.2 provenance drawer/cards) generating standard APA/BibTeX citation text populated dynamically from metadata.
+- **Resolution Implemented:**
+  1. **Structured Bibliographic Metadata**: Updated `data/KE-enso-explorer/_sources/provenance_build.py` to preserve structured citation fields (`authors`, `year`, `title`, `publisher`, `url`, `dois`, and `accessed` date derived from CDH update timestamps). Regenerated `data/KE-enso-explorer/provenance.json` with 22 validated dataset entries.
+  2. **Automated Citation Formatting Engine**: Built `window.formatDatasetCitation(entry, opts)` and `window.copyDatasetCitation(key, btnEl)` in `helpers/provenanceDrawer.js`, formatting clean publication-ready APA citations linked dynamically to metadata with access dates and URLs/DOIs.
+  3. **Section 1 Interactive Copy Actions**: Mounted `.enso-citation-btn` in card `<summary>` elements alongside `.enso-source-method-button` across Table 1.1 (`knbs_census`), Figure 1.1 (`knbs_napr`), Section 1.2 Valuation (`knbs_napr`), and Figure 1.3 GESI (`knbs_gesi`). Added dedicated `.fold-citation-bar` blocks inside methodology bodies displaying styled citation previews with 1-click copying.
+  4. **Provenance Drawer & Master Catalogue Integration**: Added direct `Copy Dataset Citation` buttons inside the Provenance Drawer's "How to cite" module and on every dataset card across Section 6.
+  5. **1-Click Clipboard Utility with Visual Feedback**: Implemented modern clipboard API with invisible textarea fallback and animated green `✓ Copied!` state reverting after 2000ms.
+  6. **Automated Verification**: Created and passed `tests/test_citation_copy_system.mjs` verifying clipboard events, formatting output, and zero console errors across all Section 1 figures and Section 6.
 
 ### 6. Citable Methods Document to Accompany the Notebook — **OPEN**
 - **Source:** Pete Steward review feedback (`2026-10-21`, extracted from `/Users/pstewarda/Downloads/ENSO_Explorer_Review_Marsabit_2026-10-21.html`)

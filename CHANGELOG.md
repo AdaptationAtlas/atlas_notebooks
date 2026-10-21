@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031920**: Track B Citation & Metadata Enhancements: Added structured bibliographic metadata fields (authors, year, title, publisher, URL, DOIs, and access date) to `data/KE-enso-explorer/provenance.json` via updated `provenance_build.py`, built dynamic 1-click citation formatter and clipboard engine (`window.copyDatasetCitation` / `window.formatDatasetCitation`), and mounted interactive Copy Citation buttons and styled citation preview bars across Section 1 cards (Table 1.1, Figure 1.1, Section 1.2 Valuation, Figure 1.3 GESI), inside the Provenance Drawer, and across all Section 6 Master Dataset Catalogue cards. Backed by automated Playwright test suite `tests/test_citation_copy_system.mjs`.
 - **Build 3031919**: Track A Visual De-Cluttering & Editorial Polish: Upgraded all figure captions across Sections 1–4 to interpretive decision-support guidance, removed duplicate subheadings and redundant footer buttons, and verified deep audit across all 24 cards.
 - **Build 3031918**: Fix review mode comment registration when Section 6 provenance drawer is open, add JPEG compression for review note screengrabs to prevent storage quota exhaustion, and support jump-to-dataset in review dashboard
 - **Build 3031917**: Fix review composer popover clipping on low highlights with dynamic positioning, viewport clamping, and draggable header
