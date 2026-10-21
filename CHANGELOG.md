@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031918**: Fix review mode comment registration when Section 6 provenance drawer is open, add JPEG compression for review note screengrabs to prevent storage quota exhaustion, and support jump-to-dataset in review dashboard
 - **Build 3031917**: Fix review composer popover clipping on low highlights with dynamic positioning, viewport clamping, and draggable header
 - **Build 3031916**: Add numbered source reference interrogation system [1]-[8] to Section 0 Executive Climate Brief and Anticipatory Action Matrix with interactive Section 6 navigation
 - **Build 3031915**: Add Category classification and 4-tier Priority to in-situ Review Mode, integrate version and build into citation strings, and log citable methods/metadata backlog.
