@@ -106,6 +106,18 @@ def main() -> int:
         f'<span>Version {new_ver} (<span id="sec0BuildText">build {new_build}</span>)</span>',
         qmd,
     )
+    # Section 0 citation text string
+    qmd = re.sub(
+        r'(<span id="notebookCitationText">.*?Version\s+)[0-9]+\.[0-9]+\.[0-9]+\s+\(build\s+[0-9]+\)(\..*?</span>)',
+        rf'\g<1>{new_ver} (build {new_build})\2',
+        qmd,
+    )
+    # Section 6.1 citation text string
+    qmd = re.sub(
+        r'(<div id="section6CitationText"[^>]*>.*?Version\s+)[0-9]+\.[0-9]+\.[0-9]+\s+\(build\s+[0-9]+\)(\..*?</div>)',
+        rf'\g<1>{new_ver} (build {new_build})\2',
+        qmd,
+    )
     # Section 6.1 methodology badge
     qmd = re.sub(
         r"Release v[0-9]+\.[0-9]+\.[0-9]+\s+&bull;\s+CDH Schema v0\.3\.0",

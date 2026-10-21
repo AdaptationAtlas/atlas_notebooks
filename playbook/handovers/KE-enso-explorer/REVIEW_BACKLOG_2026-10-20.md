@@ -55,3 +55,50 @@ Recovered from Chrome `localStorage` (`ke_enso_feedback_items`) on 2026-10-20.
      - **Foldout (`<details class="enso-more-details">`)**: Houses technical methodology, baseline periods, spatial aggregation footnotes, limitations, and the Provenance Drawer trigger.
   2. Rewrite all 25 figure/table captions (`plotFooter` captions and static `.plot-card-footer` notes) across Sections 1–4 to follow this interpretive contract.
   3. Add a dedicated check/skill (`ke-enso-audit-and-consistency` / figure documentation audit) that flags captions which merely repeat the card title/data sources or lack interpretive reading guidance.
+
+### 5. Metadata-Linked Dynamic Dataset Citations & Section 1 "Copy Citation" Button Trial — **OPEN**
+- **Source:** Pete Steward review feedback (`2026-10-21`, extracted from `/Users/pstewarda/Downloads/ENSO_Explorer_Review_Marsabit_2026-10-21.html`)
+- **Target:** Section 1 and global dataset citations
+- **Verbatim Request:**
+  > *"citations are important and it needs to be simple for the user to cite the information sources used in the notebook. We need to plan a strategy for making this simple for the user. I don't think we want to make major changes to the layout, but perhaps we could trial a copy citation button in section 1 - the citation should be linked to the dataset metadata it should not be that we need to hardcode it each time, however this does mean that when we update data we will need to update the "access date" type field in the meta-data for that data each time."*
+- **Follow-Up Action Plan:**
+  1. Design a metadata schema extension in `data/KE-enso-explorer/provenance.json` (or dataset manifests) with structured bibliographic fields: `title`, `author`, `year`, `publisher`, `doi`/`url`, and `accessDate` / `dataVersion`.
+  2. Update the data refresh pipelines (`update_drivers.py`, etc.) to touch `accessDate` automatically whenever parquets are refreshed.
+  3. Add an interactive trial "Copy Dataset Citation" action in Section 1 (e.g. in the Section 1.1 or 1.2 provenance drawer/cards) generating standard APA/BibTeX citation text populated dynamically from metadata.
+
+### 6. Citable Methods Document to Accompany the Notebook — **OPEN**
+- **Source:** Pete Steward review feedback (`2026-10-21`, extracted from `/Users/pstewarda/Downloads/ENSO_Explorer_Review_Marsabit_2026-10-21.html`)
+- **Target:** Citable methods monograph / companion paper
+- **Verbatim Request:**
+  > *"We should also log an issue that we need to create a citable methods document to accompany this notebook."*
+- **Follow-Up Action Plan:**
+  1. Structure a dedicated standalone methods document (e.g. `docs/methods/kenya_enso_explorer_methodology.qmd` or Zenodo preprint) documenting:
+     - 1991–2020 empirical rainfall quantile baselines and positive skewness treatment (D43, D53).
+     - Standardized ocean driver anomalies (RONI, DMI, Western-V) and independent seasonal sequence classification.
+     - Spatial weighting models (KNBS 2019 population, cropland masks, livestock distributions).
+     - Cross-validated skill metrics (RPSS, LOOCV modal hit rate) and Long Rains (MAM) vs. Short Rains (OND) predictability contrasts.
+  2. Register on Zenodo for a persistent DOI and link directly from Section 0 and Section 6.1.
+
+---
+
+## Completed in Build 3031915
+
+### 7. Integrate Version and Build into Citations (`note_1792558509378_qveq8`) — **COMPLETED (Build 3031915)**
+- **Timestamp:** `2026-10-21T05:15:48Z`
+- **Target:** Section 0 & Section 6.1 Citation Blocks
+- **Verbatim Note:**
+  > *"the citation should integrate the version and build."*
+- **Resolution Implemented:**
+  1. Updated Section 0 `#notebookCitationText` and Section 6.1 `#section6CitationText` to include `Version X.Y.Z (build 303MMDDNN)`.
+  2. Updated `tools/bump_version_build.py` with deterministic regex synchronization across both citation strings so all future bumps propagate seamlessly.
+
+### 8. Multi-Tier Review Classification (Category + 4-Tier Priority + Auto-Tagging) — **COMPLETED (Build 3031915)**
+- **Source:** Pete Steward review feedback on limited review options
+- **Target:** `#fbComposerPanel`, `#fbNotesDrawer`, and exported Visual Reports
+- **Resolution Implemented:**
+  1. Added **Category** selector (`Feature Request / Idea`, `Data / Scientific Issue`, `Bug / Defect`, `Citation / Editorial`, `Usability / Layout`).
+  2. Expanded **Priority** to 4 distinct levels (`P0 — Blocker`, `P1 — High`, `P2 — Medium`, `P3 — Low`).
+  3. Added interactive quick chips (`Feature Request`, `Data / Science`, `Bug / Defect`, `Citation / Source`, `UX / Layout`) that auto-populate Category on click.
+  4. Updated Review Notes Dashboard header with a dedicated **Features** count tile and styled badges for both Category and Priority.
+  5. Included Category and Priority in Markdown, CSV, and HTML report exports.
+

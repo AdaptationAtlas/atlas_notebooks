@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031915**: Add Category classification and 4-tier Priority to in-situ Review Mode, integrate version and build into citation strings, and log citable methods/metadata backlog.
 - **Build 3031914**: Ensure Highlight Mode automatically captures screengrabs on any save action, and set explicit DM Sans font-family on .enso-section-title.
 - **Build 3031913**: Removed duplicate upper partner logos and statement in Section 0 citation box, enlarged and enhanced RCMRD logo contrast, added Alliance logo, updated archive reference to Zenodo, streamlined blue footer layout, and suppressed default Quarto footer.
 - **Build 3031912**: Fixed Highlight Mode selection box positioning (position: fixed instead of position: absolute) and high-contrast dashed outline so the drag rectangle is visible at any scroll depth and stays visible while composing a note.
