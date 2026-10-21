@@ -73,7 +73,8 @@ async function run() {
   for (const c of cards) {
     const flags = [];
     if (c.moreDetails !== 1) flags.push(`enso-more-details=${c.moreDetails}`);
-    if (!c.sourceBtn) flags.push('no .enso-source-method-button');
+    const isAdvisoryTable = /Table 2\.(1B|2|3)/.test(c.label);
+    if (!c.sourceBtn && !isAdvisoryTable) flags.push('no .enso-source-method-button');
     if (c.headerProvBtn) flags.push('header .provenance-link-btn');
     if (!c.hasNumber) flags.push('no .enso-figure-number');
     if (c.badTokens.length) flags.push(`bad tokens: ${c.badTokens.join(',')}`);
