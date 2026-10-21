@@ -102,3 +102,16 @@ Recovered from Chrome `localStorage` (`ke_enso_feedback_items`) on 2026-10-20.
   4. Updated Review Notes Dashboard header with a dedicated **Features** count tile and styled badges for both Category and Priority.
   5. Included Category and Priority in Markdown, CSV, and HTML report exports.
 
+### 9. Numbered Source Reference Interrogation System [1]–[8] across Section 0 (`note_1792564287515_8f55c`) — **COMPLETED (Build 3031916)**
+- **Timestamp:** `2026-10-21T06:44:30Z`
+- **Target:** Section 0 Executive Climate Brief & Anticipatory Action Matrix (`Marsabit / OND`)
+- **Verbatim Note:**
+  > *"These statements need to be linked their sources which the user can then interrogate or open if they need to (could be as simple as a reference link that cab be clicked that takes you to a reference in the sources section) - mouse over should dispaly the reference, click takes you too it. If we want to minimize clutter (especially in the operational view) consider using numbers"*
+- **Resolution Implemented:**
+  1. Implemented a compact, numbered reference citation system (`[1]` to `[8]`) across Section 0 (Precedent Cards, Administrative Baseline Strip, Diagnostic KPI Tiles, 4-Sector Anticipatory Action Matrix, and Citable Climate Rationale Paragraph).
+  2. Hovering over a reference pill (`.brief-ref-pill`) displays the full bibliographic citation, dataset name, and navigation hint.
+  3. Clicking any reference pill automatically switches to Section 6 (`tab-methods`), smoothly scrolls to the target reference card or partner institution card (`#card-${key}` or `#methods-partner-${key}`), activates a gentle highlight animation (`.fb-flash`), and displays a persistent floating return pill (`← Return to Executive Brief` / `Open Metadata Drawer →`).
+  4. At the bottom of Page 2 (`.brief-doc-footer`), added a 2-column numbered reference key displaying references `[1]` through `[8]`, ensuring full auditability and citation clarity for both screen view and 2-page print/PDF export.
+  5. In print stylesheets (`@media print`), `.brief-ref-pill` renders cleanly as superscript text `[1]` without background pills, and the floating return pill is hidden to preserve strict 2-page print compliance.
+
+
