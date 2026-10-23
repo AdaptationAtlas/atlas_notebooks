@@ -31,6 +31,7 @@ import os
 import re
 import sys
 import urllib.request
+import urllib.error
 
 QUICKLOOK_URL = "https://iri.columbia.edu/our-expertise/climate/forecasts/enso/current/"
 FIGURE_HOST = "https://ensoforecast.iri.columbia.edu"
@@ -438,20 +439,53 @@ def main():
 
     fetched_at = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     print(f"Fetching IRI Quick Look page {QUICKLOOK_URL} ...")
-    page = _get(QUICKLOOK_URL)
-    ql = parse_quicklook(page)
+    try:
+        page = _get(QUICKLOOK_URL)
+        ql = parse_quicklook(page)
+    except (urllib.error.URLError, OSError, RuntimeError) as exc:
+        # The apex host has served a cert valid only for *.iri.columbia.edu (seen 2026-10-23), and the
+        # page layout has changed before. With an explicit --year/--month the figure host alone is
+        # enough: the plume is decoded from the SVG; only the discussion text and updatedOn are lost.
+        if not (args.year and args.month):
+            raise
+        print(f"  ⚠ Quick Look page unavailable ({exc}); using --year/--month against the figure host only",
+              file=sys.stderr)
+        page = None
+        ql = dict(issueYear=args.year, issueMonth=args.month, figureUrl=None, figureMonthIndex=None,
+                  discussion=None, updatedOn=None)
     if args.year and args.month:
         ql.update(issueYear=args.year, issueMonth=args.month,
                   figureUrl=f"{FIGURE_HOST}/figure4_plot/{args.year}/{args.month - 1}", figureMonthIndex=args.month - 1)
-        if (args.year, args.month) != (parse_quicklook(page)["issueYear"], parse_quicklook(page)["issueMonth"]):
+        if page is not None and (args.year, args.month) != (parse_quicklook(page)["issueYear"], parse_quicklook(page)["issueMonth"]):
             ql["discussion"] = None  # discussion on the page belongs to the current issue only
     print(f"  issue: {MONTHS[ql['issueMonth'] - 1]} {ql['issueYear']}  figure: {ql['figureUrl']}  plume updated: {ql['updatedOn']}")
 
     print("Fetching plume figure (SVG) ...")
-    svg = _get(ql["figureUrl"])
-    if "<svg" not in svg[:2000]:
-        raise RuntimeError("figure4_plot did not return an SVG")
-    parsed = parse_plume_svg(svg)
+    # IRI's figure slot is not a clean 0-based month: the early-month plume sits at <month-1> and a
+    # mid-month update can appear at <month> (seen 2026-10: 2026/8 and 2026/9 both September issues,
+    # 2026/10 the October issue). In manual mode try both slots and keep the one whose first forecast
+    # season agrees with the issue month; the page-driven path keeps the URL the page gave us.
+    candidates = [ql["figureUrl"]]
+    if args.year and args.month:
+        candidates = [f"{FIGURE_HOST}/figure4_plot/{args.year}/{args.month}",
+                      f"{FIGURE_HOST}/figure4_plot/{args.year}/{args.month - 1}"]
+    expected_first = SEASON_BY_FIRST_MONTH[(ql["issueMonth"] - 1) or 12]
+    svg = parsed = None
+    for url in candidates:
+        cand = _get(url)
+        if "<svg" not in cand[:2000]:
+            continue
+        cand_parsed = parse_plume_svg(cand)
+        if cand_parsed["forecastSeasons"] and cand_parsed["forecastSeasons"][0] != expected_first:
+            print(f"  slot {url.rsplit('/', 1)[-1]}: first season {cand_parsed['forecastSeasons'][0]}, "
+                  f"issue month {ql['issueMonth']} needs {expected_first} - skipped")
+            continue
+        svg, parsed = cand, cand_parsed
+        ql["figureUrl"] = url
+        ql["figureMonthIndex"] = int(url.rsplit("/", 1)[-1])
+        break
+    if svg is None:
+        raise RuntimeError("figure4_plot did not return an SVG for the requested issue month")
     models, averages, observed = match_legend_to_traces(parsed)
     if os.environ.get("PLUME_DEBUG"):
         for t in parsed["traces"]:

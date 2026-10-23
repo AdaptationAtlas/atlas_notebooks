@@ -62,6 +62,10 @@ def run_step(cmd: list, desc: str, allow_failure: bool = False) -> bool:
             print(res.stdout.strip())
         if res.stderr:
             print(f"[STDERR] {res.stderr.strip()}", file=sys.stderr)
+        if res.returncode != 0 and allow_failure:
+            # check=False above, so no exception: tolerate here, keep going with the cached output
+            print(f"⚠ Step exited {res.returncode}; continuing (allowed)", file=sys.stderr)
+            return True
         return res.returncode == 0
     except subprocess.CalledProcessError as e:
         print(f"❌ Step failed with code {e.returncode}: {e.stderr}", file=sys.stderr)
