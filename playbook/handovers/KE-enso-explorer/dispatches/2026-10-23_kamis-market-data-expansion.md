@@ -131,6 +131,23 @@ What the patch does:
   coordination unit, and `info@kilimo.go.ke`. Note the name: it is **KAMIS (MoALD)**, not KIAMIS (KALRO). Posture mirrors D62/D63: display and
   derived medians only, no S3/CDH upload, no bulk download, until MoALD confirms terms.
 
+## 5b. Obfuscated delivery (Pete, same day: "ok for now, as a courtesy to partners")
+
+- DuckDB's own parquet encryption (the GYGA precedent in `hazards_prototype/R/checks/24_severity_sensitivity.R`,
+  key from `GYGA_PARQUET_KEY`) **does not work in DuckDB-WASM 1.29.0** [V]: the reader recognises the
+  encrypted footer and aborts in the decryptor (`RuntimeError: table index is out of bounds`).
+- What works [V]: AES-256-GCM over the parquet bytes, decrypted with WebCrypto in the page and registered
+  with DuckDB as a buffer. Full file decrypts in ~3 ms; 116,575 rows query normally.
+- Built: `kamis_build.py` now writes `market_prices_kamis.parquet.enc` (KEP1 container; raw key from a
+  git-ignored keyfile, or `--password` → PBKDF2 mode so nothing secret sits in the page); the plain parquet
+  and key are git-ignored and never copied to `_site`; `helpers/encryptedParquet.js` is the browser side
+  (both modes browser-tested; wrong password rejected). CI decrypts via the builder when the plain copy is
+  absent and skips the market-day assertions cleanly without a key.
+- Honest framing for partners: this stops casual download and crawlers and signals respect for the
+  Ministry's unstated terms. It is **not access control** — a static page must hold whatever decrypts.
+  Say "the explorer displays derived monthly medians and does not offer the market-day quotes for
+  download", not "the data is protected".
+
 ## 6. Open
 
 1. Letter to MoALD (KAMIS team) asking for terms of use; the record cannot leave `draft` without it.

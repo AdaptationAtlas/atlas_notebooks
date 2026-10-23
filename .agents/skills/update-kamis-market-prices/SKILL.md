@@ -11,7 +11,7 @@ Builds two things and must never alter a third:
 
 | File | What | Rows (2026-10-23) |
 |---|---|---|
-| `data/KE-enso-explorer/market_prices_kamis.parquet` | one row per market-day quote: county (canonical) + `county_raw`, market, species, product label, breed (`classification`), grade, sex, `price_type`, `value_kes` (KES per head), `supply_volume`, `qc_flag` | 116,575 |
+| `data/KE-enso-explorer/market_prices_kamis.parquet.enc` (served) ← `market_prices_kamis.parquet` (local, git-ignored) | one row per market-day quote: county (canonical) + `county_raw`, market, species, product label, breed (`classification`), grade, sex, `price_type`, `value_kes` (KES per head), `supply_volume`, `qc_flag`. Served only as a KEP1 AES-256-GCM container | 116,575 |
 | KAMIS rows inside `data/KE-enso-explorer/market_prices.parquet` | county x market x species x month **median** of clean wholesale quotes; `source = 'MoALD KAMIS kamis.kilimo.go.ke'`, `price_type = 'Wholesale'`, `unit = 'head'`, `n_quotes` | 7,800 |
 | FEWS NET rows inside `market_prices.parquet` | **untouched** — gated on row count 27,406 and a sha256 fingerprint | 27,406 |
 
@@ -41,10 +41,11 @@ cd /Users/pstewarda/Documents/rprojects/atlas_nb-KE-enso
 PY=/Users/pstewarda/miniforge3/bin/python3
 $PY data/KE-enso-explorer/_sources/kamis_build.py --list        # ids still Cattle 140 / Sheep 167 / Goat 168 / Camel 186?
 $PY data/KE-enso-explorer/_sources/kamis_build.py --dry-run     # fetch + every gate, write nothing (~3 min)
-$PY data/KE-enso-explorer/_sources/kamis_build.py               # write both parquets + _sources/kamis_build_ledger.json
+$PY data/KE-enso-explorer/_sources/kamis_build.py               # writes plain (local) + .enc (served) + ledger
 $PY data/KE-enso-explorer/_sources/meta_build.py                # refresh .meta.json sidecars (see churn note)
-cp data/KE-enso-explorer/market_prices.parquet data/KE-enso-explorer/market_prices_kamis.parquet \
+cp data/KE-enso-explorer/market_prices.parquet data/KE-enso-explorer/market_prices_kamis.parquet.enc \
    data/KE-enso-explorer/market_prices*.meta.json _site/data/KE-enso-explorer/   # render does NOT copy parquets
+rm -f _site/data/KE-enso-explorer/market_prices_kamis.parquet                    # never serve the plain file
 $PY tools/ci_release_assertions.py                              # FEWS history + union + market-day assertions
 python3 tools/bump_version_build.py --auto-build --note "Refresh MoALD KAMIS livestock quotes to <date>"
 ```
@@ -52,6 +53,18 @@ python3 tools/bump_version_build.py --auto-build --note "Refresh MoALD KAMIS liv
 `--from-cache` replays the OOXML snapshots in `_sources/.kamis_cache/` (git-ignored) for an offline
 re-run; `--skip-portal-total` drops the live row-count gate when offline. `--pin-fdw` prints the FEWS
 NET fingerprint; **only** re-pin it after a deliberate FEWS NET re-pull, never to make a red gate green.
+
+**Obfuscated delivery.** The market-day file is served only as `market_prices_kamis.parquet.enc`:
+`KEP1 | mode | salt(16) | iv(12) | AES-256-GCM(parquet)`. Key = `KAMIS_PARQUET_KEY` env or
+`_sources/.kamis_parquet_key` (git-ignored, generated on first run, **back it up**; losing it only
+costs a 3-minute rebuild). `--password <pw>` writes a PBKDF2 container (mode 1) so the page needs a
+reviewer password instead of a key constant. `--encrypt-only` re-wraps the local plain file after a key
+change; `--decrypt OUT` round-trips. Browser side: `helpers/encryptedParquet.js`
+(`decryptedAttachment(FileAttachment(".../market_prices_kamis.parquet.enc"), {keyHex}|{password})`
+returns a FileAttachment-like object for `DuckDBClient.of`). Agreed 2026-10-23 as a courtesy to MoALD
+and what we tell partners we do. **It is obfuscation, not access control** (a static page must hold
+whatever decrypts); never describe it to the Ministry as protection. The plain parquet and the key must
+never be committed or copied into `_site`.
 
 `meta_build.py` rewrites every sidecar; revert the ones you did not mean to touch
 (`git checkout -- data/KE-enso-explorer/<other>.meta.json`) so the diff is only `market_prices*.meta.json`.

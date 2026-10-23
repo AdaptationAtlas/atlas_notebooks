@@ -57,6 +57,20 @@ RUN (needs pyarrow, pandas, openpyxl: /Users/pstewarda/miniforge3/bin/python3)
   python3 data/KE-enso-explorer/_sources/kamis_build.py --from-cache   # re-run offline
 Raw OOXML snapshots are cached in _sources/.kamis_cache/ (git-ignored).
 
+OBFUSCATED DELIVERY (agreed 2026-10-23 as a courtesy to MoALD, not as access control)
+  The market-day file is SERVED ONLY AS market_prices_kamis.parquet.enc: AES-256-GCM over the
+  parquet bytes. The plain parquet stays on this machine (git-ignored) for meta_build.py,
+  ci_release_assertions.py and --check. Container format, all big-endian, single blob:
+      b"KEP1" | mode (1 byte: 0x00 raw key, 0x01 PBKDF2 password) | salt (16 bytes) |
+      iv (12 bytes) | AES-GCM ciphertext + 16-byte tag
+  Key: env KAMIS_PARQUET_KEY (64 hex chars) or _sources/.kamis_parquet_key (git-ignored;
+  generated on first run). --password <pw> derives the key with PBKDF2-HMAC-SHA256
+  (200,000 rounds, random salt) so the page needs no key constant, only the password.
+  The browser side is helpers/encryptedParquet.js (WebCrypto; DuckDB-WASM cannot read
+  DuckDB's own parquet encryption, verified 2026-10-23: it aborts in the decryptor).
+  THIS IS OBFUSCATION: a static site must hold whatever decrypts, so anyone with devtools can
+  recover the bytes. It stops casual download and crawlers; it is not a licence substitute.
+
 UPSTREAM WATCH CONTRACT (scripts/check_upstream_sources.py)
   `--check` prints one record in that script's shape:
       {"kind": "date", "banked": <max period_date in market_prices_kamis.parquet>,
@@ -86,6 +100,11 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE.parent
 CACHE = HERE / ".kamis_cache"
 LEDGER = HERE / "kamis_build_ledger.json"
+KEYFILE = HERE / ".kamis_parquet_key"            # git-ignored, 64 hex chars
+RAW_PARQUET = DATA / "market_prices_kamis.parquet"       # local only (git-ignored)
+ENC_PARQUET = DATA / "market_prices_kamis.parquet.enc"   # the served artefact
+ENC_MAGIC = b"KEP1"
+PBKDF2_ROUNDS = 200_000
 
 BASE = "https://kamis.kilimo.go.ke"
 SEARCH = f"{BASE}/site/market_search"
@@ -207,8 +226,9 @@ def probe_latest(pids=None, start: str = HISTORY_FLOOR) -> dict[str, str | None]
 def banked_latest() -> dict[str, str | None]:
     """Newest period_date per species in the served market-day parquet (None if absent)."""
     import pyarrow.parquet as pq
-    p = DATA / "market_prices_kamis.parquet"
-    if not p.is_file():
+    try:
+        p = plain_parquet_path()
+    except (FileNotFoundError, RuntimeError):
         return {name: None for name, _ in SPECIES.values()}
     t = pq.read_table(p, columns=["species", "period_date"]).to_pandas()
     mx = t.groupby("species")["period_date"].max().to_dict()
@@ -235,6 +255,69 @@ def check_upstream() -> int:
                action="skill update-kamis-market-prices (kamis_build.py, then meta_build.py + _site sync + bump)" if newer else "")
     print(json.dumps(rec, indent=1))
     return 2 if newer else 0
+
+
+# ------------------------------------------------------------- encrypt --
+def load_key(password: str | None = None, salt: bytes | None = None,
+             generate: bool = False) -> tuple[bytes, int, bytes]:
+    """Returns (key32, mode, salt16). Password mode derives the key; raw mode reads env/keyfile.
+    Only the ENCRYPT path may generate a keyfile (generate=True); a decrypt without a key must
+    fail loudly, never mint a key that cannot open the file."""
+    import os
+    import secrets
+    if password:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+        salt = salt or secrets.token_bytes(16)
+        kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=PBKDF2_ROUNDS)
+        return kdf.derive(password.encode()), 1, salt
+    hexkey = os.environ.get("KAMIS_PARQUET_KEY") or (KEYFILE.read_text().strip() if KEYFILE.is_file() else "")
+    if not hexkey:
+        if not generate:
+            raise FileNotFoundError(f"no KAMIS key: set KAMIS_PARQUET_KEY or provide {KEYFILE.name}")
+        hexkey = secrets.token_hex(32)
+        KEYFILE.write_text(hexkey + "\n")
+        log(f"generated new key -> {KEYFILE.relative_to(DATA.parent.parent)} (git-ignored; back it up)")
+    key = bytes.fromhex(hexkey)
+    if len(key) != 32:
+        raise RuntimeError("KAMIS_PARQUET_KEY / keyfile must be 64 hex characters (32 bytes)")
+    return key, 0, bytes(16)
+
+
+def encrypt_bytes(plain: bytes, password: str | None = None) -> bytes:
+    import secrets
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key, mode, salt = load_key(password, generate=True)
+    iv = secrets.token_bytes(12)
+    return ENC_MAGIC + bytes([mode]) + salt + iv + AESGCM(key).encrypt(iv, plain, ENC_MAGIC)
+
+
+def decrypt_bytes(blob: bytes, password: str | None = None) -> bytes:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if blob[:4] != ENC_MAGIC:
+        raise RuntimeError("not a KEP1 container")
+    mode, salt, iv, ct = blob[4], blob[5:21], blob[21:33], blob[33:]
+    if mode == 1 and not password:
+        raise RuntimeError("container is password-derived; pass --password")
+    from cryptography.exceptions import InvalidTag
+    key, _, _ = load_key(password if mode == 1 else None, salt)
+    try:
+        return AESGCM(key).decrypt(iv, ct, ENC_MAGIC)
+    except InvalidTag as exc:
+        raise RuntimeError("KAMIS container did not open: wrong key/password or corrupted file") from exc
+
+
+def plain_parquet_path(password: str | None = None) -> Path:
+    """Path to a readable plain market-day parquet: the local file if present, otherwise the
+    served .enc decrypted into the cache. Used by meta_build.py, CI and --check."""
+    if RAW_PARQUET.is_file():
+        return RAW_PARQUET
+    if ENC_PARQUET.is_file():
+        CACHE.mkdir(exist_ok=True)
+        out = CACHE / "market_prices_kamis.decrypted.parquet"
+        out.write_bytes(decrypt_bytes(ENC_PARQUET.read_bytes(), password))
+        return out
+    raise FileNotFoundError(f"neither {RAW_PARQUET.name} nor {ENC_PARQUET.name} exists")
 
 
 # ---------------------------------------------------------------- clean --
@@ -399,7 +482,22 @@ def main() -> int:
     ap.add_argument("--pin-fdw", action="store_true", help="print the FDW fingerprint and exit")
     ap.add_argument("--check", action="store_true",
                     help="upstream-watch probe: banked vs portal newest quote date; exit 2 when NEW")
+    ap.add_argument("--no-encrypt", action="store_true", help="skip writing market_prices_kamis.parquet.enc")
+    ap.add_argument("--password", default=None, help="derive the key from a password (PBKDF2) instead of the keyfile")
+    ap.add_argument("--encrypt-only", action="store_true",
+                    help="re-encrypt the existing plain parquet (e.g. after a key change) and exit")
+    ap.add_argument("--decrypt", metavar="OUT", default=None,
+                    help="decrypt market_prices_kamis.parquet.enc to OUT and exit (round-trip check)")
     a = ap.parse_args()
+
+    if a.decrypt:
+        Path(a.decrypt).write_bytes(decrypt_bytes(ENC_PARQUET.read_bytes(), a.password))
+        log(f"decrypted {ENC_PARQUET.name} -> {a.decrypt}")
+        return 0
+    if a.encrypt_only:
+        ENC_PARQUET.write_bytes(encrypt_bytes(RAW_PARQUET.read_bytes(), a.password))
+        log(f"wrote {ENC_PARQUET.relative_to(DATA.parent.parent)} ({ENC_PARQUET.stat().st_size:,} bytes)")
+        return 0
 
     if a.check:
         return check_upstream()
@@ -504,7 +602,11 @@ def main() -> int:
         log("DRY RUN OK - nothing written")
         return 0
 
-    write_parquet(recs, RAW_COLS, DATA / "market_prices_kamis.parquet")
+    write_parquet(recs, RAW_COLS, RAW_PARQUET)
+    if not a.no_encrypt:
+        ENC_PARQUET.write_bytes(encrypt_bytes(RAW_PARQUET.read_bytes(), a.password))
+        log(f"wrote {ENC_PARQUET.relative_to(DATA.parent.parent)} ({ENC_PARQUET.stat().st_size:,} bytes, "
+            f"{'password-derived' if a.password else 'keyfile'} key) - serve THIS, not the plain parquet")
     fdw_rows = [dict(r, n_quotes=None) for r in fdw.to_pylist()]
     write_parquet(fdw_rows + union_new, UNION_COLS, DATA / "market_prices.parquet")
     LEDGER.write_text(json.dumps(ledger, indent=1) + "\n")

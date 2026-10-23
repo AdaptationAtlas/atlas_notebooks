@@ -311,8 +311,16 @@ non-authored datasets are tracked in
   outliers vs the same market-day median → `outlier_vs_marketday_median`. Hyphenated county spellings
   (`Tana-River`, `Homa-bay`, `Muranga`) canonicalised to `county_key.parquet`; raw kept in `county_raw`.
   Camel quotes stop 2025-11-24. Reporting thins sharply after 2023. No coordinates (plain parquet).
-- **Files:** `market_prices_kamis.parquet` (market-day quotes, flagged not dropped, +`.meta.json`) and
-  the KAMIS monthly-median rows inside `market_prices.parquet` (§8).
+- **Files:** `market_prices_kamis.parquet.enc` (the served artefact: KEP1 container, AES-256-GCM over
+  the market-day parquet, +`market_prices_kamis.meta.json`) and the KAMIS monthly-median rows inside
+  `market_prices.parquet` (§8). The plain `market_prices_kamis.parquet` and the key
+  `_sources/.kamis_parquet_key` are **git-ignored, local only**; `kamis_build.py --decrypt OUT` or
+  `plain_parquet_path()` recover the plain file for `meta_build.py`, CI and `--check`.
+- **Obfuscated delivery (agreed 2026-10-23):** a courtesy to MoALD while reuse terms are sought, and
+  what we tell partners we do. It stops casual download and crawlers. It is **not access control**: a
+  static page must hold whatever decrypts (key constant, or a reviewer password via PBKDF2 mode), so
+  devtools recovers the bytes. Browser side: `helpers/encryptedParquet.js` (WebCrypto; DuckDB-WASM
+  cannot read DuckDB's own parquet encryption, verified 2026-10-23). The notebook is not yet wired.
 - **Notebook:** not wired (2026-10-23). Backward compatible: KAMIS rows are `Wholesale`, so the Figure 4.4
   Retail filter ignores them. Integration held as a forward patch,
   `playbook/handovers/KE-enso-explorer/dispatches/2026-10-23_kamis-fig44-integration.patch`.

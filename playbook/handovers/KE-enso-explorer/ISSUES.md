@@ -970,8 +970,12 @@ V2-64 gates V2-65/66/68 — settle the index before rewriting the engine or writ
      `provenance_build.py` now reads `_sources/cdh_local/` as a `draft` / `local-draft` fallback;
      entry `kenya-market-prices-kamis` (aliases `market_prices_kamis`, `kamis`). **Licence is
      UNSTATED** on the portal: displayed as monthly medians, no S3/CDH upload, no bulk CSV.
-  6. **Still open:** a licence/terms ask to MoALD; moving the draft record into
-     `hazards_prototype/metadata/cdh/`; a gazetteer join for market coordinates (KAOP ward endpoint).
+  6. **Obfuscated delivery (same day):** the market-day file is served only as
+     `market_prices_kamis.parquet.enc` (AES-256-GCM, WebCrypto decrypt in the page via
+     `helpers/encryptedParquet.js`; DuckDB-WASM cannot read DuckDB parquet encryption). Plain parquet
+     and key git-ignored. A courtesy to MoALD, not access control; say so to partners.
+  7. **Still open:** a licence/terms ask to MoALD (contact `info@kilimo.go.ke`, NARIGP); moving the
+     draft record into `hazards_prototype/metadata/cdh/`; a gazetteer join for market coordinates.
 
 - **KE-50 (scout) · Upstream market-data scout: KAOP / KIAMIS / KAZNET · superseded by the build above (2026-10-05).**
   Asked whether these three can complement the explorer's price layer. Two of the three are the
