@@ -47,6 +47,23 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+# --- interpreter guard -------------------------------------------------------------
+# `python3` on this Mac is Homebrew's and has no pandas/pyarrow; the data stack lives in
+# miniforge. Re-exec there instead of failing with ModuleNotFoundError so `python3 <script>`
+# in AGENTS.md / the skills keeps working. CI (GitHub) installs the deps, so the guard is inert.
+def _ensure_data_stack(mods=("pandas", "pyarrow")):
+    import importlib.util, os, sys
+    if all(importlib.util.find_spec(m) for m in mods):
+        return
+    alt = "/Users/pstewarda/miniforge3/bin/python3"
+    if os.path.exists(alt) and os.path.realpath(sys.executable) != os.path.realpath(alt):
+        os.execv(alt, [alt, *sys.argv])
+    sys.exit(f"missing {mods}; run with a python that has them (e.g. {alt})")
+
+
+_ensure_data_stack()
+# ------------------------------------------------------------------------------------
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "KE-enso-explorer"
 SOURCES = DATA / "_sources"
@@ -91,7 +108,7 @@ def http(url: str, *, method: str = "GET", timeout: int = TIMEOUT) -> tuple[int,
         raise
 
 
-def http_retry_202(url: str, *, attempts: int = 4, wait: int = 20, timeout: int = 90):
+def http_retry_202(url: str, *, attempts: int = 8, wait: int = 15, timeout: int = 90):
     """FDW answers 202 Accepted while it materialises a query, then 200 on a later identical GET."""
     for i in range(attempts):
         status, _, body = http(url, timeout=timeout)
@@ -222,7 +239,10 @@ def src_fews_prices():
 
     `ordering` is ignored by the API, so walk month-ends forward from the banked maximum with
     `period_date=<month-end>` (count>0 means that month exists). Capped at 12 months per run."""
-    banked = pq_max("market_prices.parquet", "period_date")
+    # market_prices.parquet also carries MoALD KAMIS rows (build 3031925+) - compare FEWS rows only
+    import pyarrow.parquet as pq
+    t = pq.read_table(DATA / "market_prices.parquet", columns=["source", "period_date"]).to_pandas()
+    banked = t.loc[t.source.str.startswith("FEWS"), "period_date"].max()
     banked = banked if isinstance(banked, dt.date) else dt.date.fromisoformat(str(banked)[:10])
     base = "https://fdw.fews.net/api/marketpricefacts/?format=json&country_code=KE&page_size=1&fields=period_date"
     q = urllib.parse.urlencode({"start_date": (banked + dt.timedelta(days=1)).isoformat()})
@@ -355,9 +375,20 @@ def src_kmd_seasonal_outlook():
 
 
 def src_kamis():
-    return dict(kind="manual", banked=str(pq_max("economic_valuation_baseline.parquet", "year")), upstream="",
-                note="KAMIS market_search has no 'latest date' endpoint; fetch script paginates",
-                action="python3 _sources/valuation_evidence/kamis_livestock_fetch.py (Beta-gated, D62/D63)")
+    """MoALD KAMIS live-animal quotes. Delegates to `_sources/kamis_build.py --check`, which owns the
+    portal probe and the (possibly encrypted) banked parquet, and prints one record in this script's
+    shape: {kind, banked, upstream, note, action}. Exit 2 = NEW, 0 = current, 1 = probe failure."""
+    res = subprocess.run([sys.executable, str(SOURCES / "kamis_build.py"), "--check"],
+                         cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if res.returncode not in (0, 2):
+        raise RuntimeError(f"--check exit {res.returncode}: {(res.stderr or res.stdout).strip()[:120]}")
+    start = res.stdout.find("{")
+    if start < 0:
+        raise RuntimeError("no JSON record in --check output")
+    rec = json.loads(res.stdout[start:])  # pretty-printed, multi-line record
+    rec.setdefault("kind", "date")
+    rec.setdefault("action", "skill update-kamis-market-prices")
+    return {k: rec.get(k, "") for k in ("kind", "banked", "upstream", "note", "action")}
 
 
 def src_exposure_hub():

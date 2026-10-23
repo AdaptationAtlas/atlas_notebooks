@@ -18,6 +18,23 @@ import json
 import urllib.request
 import urllib.error
 from pathlib import Path
+# --- interpreter guard -------------------------------------------------------------
+# `python3` on this Mac is Homebrew's and has no pandas/pyarrow; the data stack lives in
+# miniforge. Re-exec there instead of failing with ModuleNotFoundError so `python3 <script>`
+# in AGENTS.md / the skills keeps working. CI (GitHub) installs the deps, so the guard is inert.
+def _ensure_data_stack(mods=("pandas", "pyarrow")):
+    import importlib.util, os, sys
+    if all(importlib.util.find_spec(m) for m in mods):
+        return
+    alt = "/Users/pstewarda/miniforge3/bin/python3"
+    if os.path.exists(alt) and os.path.realpath(sys.executable) != os.path.realpath(alt):
+        os.execv(alt, [alt, *sys.argv])
+    sys.exit(f"missing {mods}; run with a python that has them (e.g. {alt})")
+
+
+_ensure_data_stack()
+# ------------------------------------------------------------------------------------
+
 import pandas as pd
 import numpy as np
 
@@ -159,10 +176,20 @@ def check_data_parquets():
     #    and market_prices_kamis.parquet (market-day quotes). The FDW history must be
     #    preserved exactly; the KAMIS rows must sit at or after the portal's 2021 floor.
     mp_p = DATA_DIR / "market_prices.parquet"
-    mk_p = DATA_DIR / "market_prices_kamis.parquet"
-    for pth in (mp_p, mk_p):
-        if not pth.exists():
-            raise CIAssertionFailure(f"Missing {pth}")
+    if not mp_p.exists():
+        raise CIAssertionFailure(f"Missing {mp_p}")
+    # The market-day file is served only as an AES-GCM container (market_prices_kamis.parquet.enc);
+    # the plain parquet is local and git-ignored. Decrypt via the builder when the plain copy is absent.
+    mk_enc = DATA_DIR / "market_prices_kamis.parquet.enc"
+    if not mk_enc.exists():
+        raise CIAssertionFailure(f"Missing {mk_enc}")
+    sys.path.insert(0, str(DATA_DIR / "_sources"))
+    import kamis_build as _kb
+    try:
+        mk_p = _kb.plain_parquet_path()
+    except (FileNotFoundError, RuntimeError) as exc:
+        mk_p = None
+        log("DATA", f"market_prices_kamis.parquet.enc present but no key on this machine ({exc}); market-day assertions skipped.", status="INFO")
     df_mp = pd.read_parquet(mp_p)
     fdw = df_mp[df_mp["source"].str.startswith("FEWS NET FDW")]
     kam = df_mp[df_mp["source"].str.startswith("MoALD KAMIS")]
@@ -180,6 +207,9 @@ def check_data_parquets():
     counties = set(pd.read_parquet(DATA_DIR / "county_key.parquet")["county"])
     bad_cty = set(kam["county"]) - counties
     assert not bad_cty, f"KAMIS union rows carry non-canonical counties: {sorted(bad_cty)}"
+    if mk_p is None:
+        log("DATA", f"market_prices.parquet: FDW history 27,406 rows preserved + {len(kam):,} KAMIS monthly medians ({kam['year'].min()}-{kam['year'].max()}).", status="PASS")
+        return
     df_mk = pd.read_parquet(mk_p)
     need = {"county", "county_raw", "market", "species", "product", "classification", "grade", "sex",
             "price_type", "year", "month", "period_date", "value_kes", "unit", "supply_volume", "qc_flag"}

@@ -119,6 +119,12 @@ Maintain strict separation between **UI Chrome & Editorial Tokens** and **Data V
 - `extract-knbs-napr`, `extract-knbs-gender-sheets`, `harvest-ndma-bulletins`: Upstream data extraction pipelines for KNBS and NDMA sources.
 - `update-kamis-market-prices`: Refreshes MoALD KAMIS live-animal quotes (`_sources/kamis_build.py`) into `market_prices_kamis.parquet` and the KAMIS monthly-median rows of `market_prices.parquet` with the FEWS NET history fingerprint-gated; `kamis_build.py --check` is the upstream-watch probe.
 
+### Data Update Map (three tiers, one watch)
+- **Tier 1 — scheduled drivers (Section 2):** `python3 scripts/update_drivers.py` (NOAA CPC RONI/SOI/DMI/Niño 3.4, SINTEX-F + IRI plumes, CPC ENSO-state probabilities) with its strict SLA gate `scripts/check_data_freshness.py`. The GitHub cron in `.github/workflows/update_drivers.yml` only fires on `main`; on this branch run it by hand on the 10th and 23rd.
+- **Tier 2 — refreshable fetchers:** `_sources/kmd_cap_extract.py` (KMD CAP RSS), `_sources/ndma_index_build.py` (NDMA KnowledgeWeb index), `_sources/kamis_build.py` (KAMIS quotes), `_sources/harveststat_build.py` (GitHub release); derived rebuilds `enso_outlook_build.py` / `enso_hindcast_skill_build.py`; metadata regen `meta_build.py` / `provenance_build.py`.
+- **Tier 3 — per-edition extractions:** KNBS NAPR / gender sheets (skills above), `parse_ndvi.py`, `parse_seasonal_calendar.py`, `parse_xbt.py`, `parse_exposure.py`, `afa_rice_build.py`, and everything under `_sources/valuation_evidence/` (Beta-gated, D62/D63).
+- **Upstream watch:** `python3 scripts/check_upstream_sources.py` is the read-only "is anything new?" probe across tiers 2–3 (CHIRPS hub, HDX NDVI, HarvestStat, ASAP, FEWS FDW, KNBS NAPR/Gender/Economic Survey, NDMA index age, KMD CAP + seasonal outlook pages, KAMIS). It writes `_sources/upstream_watch.json` only when results change and exits 2 when a source is `NEW`; each `NEW` row names the script or skill to run. `unreachable` is never evidence of freshness.
+
 ### Mandatory Verification Sequence Before Ending Any Turn
 1. Run static consistency audit: `python3 tools/audit_notebook_consistency.py`
 2. Compile notebook: `quarto render notebooks/KE-enso-explorer/notebook_v3.qmd`

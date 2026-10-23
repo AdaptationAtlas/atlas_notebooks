@@ -37,7 +37,7 @@ python3 tools/audit_notebook_consistency.py
 quarto render notebooks/KE-enso-explorer/notebook_v3.qmd
 
 # Step 3: CI Release & DOI / Parquet Schema Assertions
-python3 tools/ci_release_assertions.py
+python3 tools/ci_release_assertions.py   # re-execs under /Users/pstewarda/miniforge3/bin/python3 if pandas missing
 
 # Step 4: Section 1.2 Valuation Engine Headless Browser Suite
 node tests/test_section12_valuation_engine.mjs

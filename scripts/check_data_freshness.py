@@ -19,6 +19,23 @@ import json
 import datetime
 import calendar
 from pathlib import Path
+# --- interpreter guard -------------------------------------------------------------
+# `python3` on this Mac is Homebrew's and has no pandas/pyarrow; the data stack lives in
+# miniforge. Re-exec there instead of failing with ModuleNotFoundError so `python3 <script>`
+# in AGENTS.md / the skills keeps working. CI (GitHub) installs the deps, so the guard is inert.
+def _ensure_data_stack(mods=("pandas", "pyarrow")):
+    import importlib.util, os, sys
+    if all(importlib.util.find_spec(m) for m in mods):
+        return
+    alt = "/Users/pstewarda/miniforge3/bin/python3"
+    if os.path.exists(alt) and os.path.realpath(sys.executable) != os.path.realpath(alt):
+        os.execv(alt, [alt, *sys.argv])
+    sys.exit(f"missing {mods}; run with a python that has them (e.g. {alt})")
+
+
+_ensure_data_stack()
+# ------------------------------------------------------------------------------------
+
 
 try:
     import pandas as pd

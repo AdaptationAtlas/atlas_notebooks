@@ -11,7 +11,7 @@ One command, from the repo root:
 
 ```
 python3 scripts/update_drivers.py            # builders → plumes → CPC probs → release.json → _site sync → gate
-python3 scripts/check_data_freshness.py      # gate only (read-only, 30 checks)
+python3 scripts/check_data_freshness.py      # gate only (read-only, 30 checks; both scripts re-exec under miniforge python if pandas missing)
 ```
 
 Python ≥3.11 with `requests`, `pandas`, `pyarrow`. Nothing is typed by hand anywhere in this chain;
