@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031931**: Initialize structured inventory register for methods monograph and controlled glossary (Step 1)
 - **Build 3031930**: Obfuscated delivery for the MoALD KAMIS market-day quotes: kamis_build.py now serves market_prices_kamis.parquet.enc (KEP1 container, AES-256-GCM, keyfile or PBKDF2 password mode) with the plain parquet and key git-ignored, helpers/encryptedParquet.js decrypts in the browser for DuckDBClient (DuckDB-WASM cannot read DuckDB parquet encryption), CI decrypts via the builder or skips without a key; documented in the CDH draft, DATA.md, sidecar, skill and dispatch as a courtesy to MoALD, not access control
 - **Build 3031929**: Upstream watch: KAMIS row delegates to kamis_build.py --check; interpreter guard in gate scripts; AGENTS.md data-update map (3 tiers + watch) and scripts/README subsection
 - **Build 3031928**: Scope correction for the KAMIS track: data, metadata and update skill only. Withdrew the Figure 4.4 notebook integration from build 3031925 into dispatches/2026-10-23_kamis-fig44-integration.patch (verified, not applied), added the update-kamis-market-prices skill, a kamis_build.py --check upstream-watch probe (banked vs portal newest quote date, exit 2 when NEW), and corrected the KAMIS licence facts (portal asserts Copyright KAMIS, no licence or terms, contact info@kilimo.go.ke)
