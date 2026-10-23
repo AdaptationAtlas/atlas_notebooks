@@ -958,10 +958,13 @@ V2-64 gates V2-65/66/68 — settle the index before rewriting the engine or writ
      FEWS NET rows preserved by row count AND sha256 fingerprint, plus 7,800 county x market x species
      x month wholesale medians (`Cattle/Sheep/Goats/Camels (Live, all grades)`, unit `head`,
      `n_quotes`). ToT legs untouched (FEWS goat/maize only). CI assertions guard all of this.
-  4. **Figure 4.4:** commodity picker now offers the four KAMIS species; a new **Panel C** shows the
-     market-day quotes by grade (colour) and sex (symbol) with breed and animals-on-offer in the tip,
-     plus grade medians and sex mix; card copy, caveats, footer `about` and a `KAMIS Livestock Spec`
-     jump updated; `.kamis-year-span` added to the D60 span family. Figure 4.4B (XBT trade) unchanged.
+  4. **Figure 4.4: NOT wired (scope correction same day — data + metadata + skill only).** A verified
+     integration (picker offers the four species, Panel C of market-day quotes by grade and sex,
+     D60 `.kamis-year-span`, 19-check browser test) was committed in `f51246e`, then withdrawn and
+     preserved as `dispatches/2026-10-23_kamis-fig44-integration.patch` for the notebook owner. The
+     data is backward compatible with the un-wired notebook (KAMIS rows are `Wholesale`, so the
+     Retail filter ignores them). Refresh procedure: skill `update-kamis-market-prices`;
+     upstream watch probe `kamis_build.py --check`.
   5. **Provenance:** CDH v0.3.0 draft record held notebook-locally at
      `_sources/cdh_local/kenya-market-prices-kamis.yaml` (the pipeline repo was not written to);
      `provenance_build.py` now reads `_sources/cdh_local/` as a `draft` / `local-draft` fallback;

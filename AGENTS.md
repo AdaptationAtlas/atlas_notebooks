@@ -92,7 +92,7 @@ Maintain strict separation between **UI Chrome & Editorial Tokens** and **Data V
 
 - **Bill & Melinda Gates Foundation Visual Logo Prohibition (D58)**: Under NO circumstances may the Gates Foundation visual logo (`gates-foundation-logo.svg`, PNG, or any visual mark) appear anywhere on the platform. Text-only attribution is permitted where legally required.
 - **Year Range Bar Slider Rule Lock (D59)**: All year range filters across the entire notebook MUST use the dual-handle bar slider component (`dualRangeSlider([min, max], ...)`). Never use two separate number input boxes for year filtering.
-- **Dynamic Parquet Refresh & Semantic Span Classes (D60)**: Data-derived temporal coverage ranges in static HTML must be wrapped in reactive semantic span classes (`.sec3-chirps-span`, `.fig31b-seq-span`, `.fig35-gfm-span`, `.fig41-hs-span`, `.hs-county-era-span`, `.fig43-coverage-txt`, `.prices-year-span`, `.tot-pairs-txt`, `.tot-years-txt`, `.xbt-year-span`, `.fig46-rw-span`, `.napr-year-span`, `.kamis-year-span`) so upstream parquet updates propagate with zero manual edits.
+- **Dynamic Parquet Refresh & Semantic Span Classes (D60)**: Data-derived temporal coverage ranges in static HTML must be wrapped in reactive semantic span classes (`.sec3-chirps-span`, `.fig31b-seq-span`, `.fig35-gfm-span`, `.fig41-hs-span`, `.hs-county-era-span`, `.fig43-coverage-txt`, `.prices-year-span`, `.tot-pairs-txt`, `.tot-years-txt`, `.xbt-year-span`, `.fig46-rw-span`, `.napr-year-span`) so upstream parquet updates propagate with zero manual edits.
 - **Lazy Tab Query Loading (D61)**: Gate all non-Section 0 `DuckDBClient.of(...)` instances and subcounty parquets (including `valSubcountyWeights`) behind `isTabVisited(tabId)` so initial page load only requests datasets needed for Section 0.
 - **NDMA 4-Tier Copyright Posture & Valuation Engine Beta Governance (D62, D63)**:
   - Section 1.2 economic valuation assets must carry the Beta Review Edition disclaimer banner, must NOT be uploaded to open-access S3 or CDH, and must NOT provide bulk CSV download buttons pending formal NDMA licensing.
@@ -117,12 +117,13 @@ Maintain strict separation between **UI Chrome & Editorial Tokens** and **Data V
 - `verifier-quarto-notebook`: Drives headless Playwright browser checks against the rendered `_site/` HTML across tabs and county switches.
 - `update-climate-drivers`: Refreshes NOAA CPC RONI/ONI/DMI, JAMSTEC SINTEX-F, and Columbia IRI plume parquets/bundles (`scripts/update_drivers.py` + `scripts/check_data_freshness.py`).
 - `extract-knbs-napr`, `extract-knbs-gender-sheets`, `harvest-ndma-bulletins`: Upstream data extraction pipelines for KNBS and NDMA sources.
+- `update-kamis-market-prices`: Refreshes MoALD KAMIS live-animal quotes (`_sources/kamis_build.py`) into `market_prices_kamis.parquet` and the KAMIS monthly-median rows of `market_prices.parquet` with the FEWS NET history fingerprint-gated; `kamis_build.py --check` is the upstream-watch probe.
 
 ### Mandatory Verification Sequence Before Ending Any Turn
 1. Run static consistency audit: `python3 tools/audit_notebook_consistency.py`
 2. Compile notebook: `quarto render notebooks/KE-enso-explorer/notebook_v3.qmd`
 3. Run CI & Playwright verification suites:
-   - `python3 tools/ci_release_assertions.py`
+   - `python3 tools/ci_release_assertions.py` (needs pandas/pyarrow; the script re-execs under miniforge python if `python3` lacks them)
    - `node tests/test_section12_valuation_engine.mjs`
    - `node tests/test_crosstab_integrity.mjs`
    - `node tests/test_v390_remediations.mjs`

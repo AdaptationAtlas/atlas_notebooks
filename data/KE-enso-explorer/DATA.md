@@ -292,13 +292,16 @@ non-authored datasets are tracked in
   `.xls` headers). Product ids: Cattle 140 · Sheep 167 · Goat 168 · Camel 186 (`--list` re-verifies).
   **Not KIAMIS** (`kiamis.kalro.org`, a farmer registry with no prices).
 - **Reproducibility:** **git-full** — `_sources/kamis_build.py` (no auth, no key; raw OOXML cached in
-  `_sources/.kamis_cache/`, git-ignored; run log in `_sources/kamis_build_ledger.json`).
+  `_sources/.kamis_cache/`, git-ignored; run log in `_sources/kamis_build_ledger.json`). Refresh
+  procedure, gates and traps: skill `.agents/skills/update-kamis-market-prices/SKILL.md`. Upstream watch:
+  `kamis_build.py --check` (banked vs portal newest quote date; exit 2 = NEW).
 - **How the portal pages (corrects the 2026-10-05 scout note):** the HTML table pages by a CodeIgniter
   offset in the URL path (`/site/market_search/<offset>`), the `page=` query parameter is ignored, and
   `per_page=1` makes the pagination block enumerate every row — its last offset + 1 is the exact total,
   which the builder uses as an independent row-count gate (116,634 rows on 2026-10-23, matched exactly).
-- **Licence:** **UNSTATED** — the portal carries no licence, terms of use or copyright notice; absence of
-  a notice is not a grant. Read for analysis, display monthly medians, **no S3/CDH upload, no bulk CSV**
+- **Licence:** **UNSTATED** — the portal footer asserts `Copyright © KAMIS` and gives `info@kilimo.go.ke`
+  / +254-20-2718870 (MoALD, Cathedral Road); no licence or terms of use anywhere; About page credits
+  NARIGP (World Bank) for the build. Copyright without a licence is a reservation, not a grant. Read for analysis, display monthly medians, **no S3/CDH upload, no bulk CSV**
   until MoALD confirms terms. CDH draft record held locally at `_sources/cdh_local/kenya-market-prices-kamis.yaml`
   (state `draft`, basis `local-draft`) pending a move into `hazards_prototype/metadata/cdh/`.
 - **Data facts that drive the QC:** 99.8% of live-animal quotes sit in the portal's *Wholesale* column
@@ -310,6 +313,9 @@ non-authored datasets are tracked in
   Camel quotes stop 2025-11-24. Reporting thins sharply after 2023. No coordinates (plain parquet).
 - **Files:** `market_prices_kamis.parquet` (market-day quotes, flagged not dropped, +`.meta.json`) and
   the KAMIS monthly-median rows inside `market_prices.parquet` (§8).
+- **Notebook:** not wired (2026-10-23). Backward compatible: KAMIS rows are `Wholesale`, so the Figure 4.4
+  Retail filter ignores them. Integration held as a forward patch,
+  `playbook/handovers/KE-enso-explorer/dispatches/2026-10-23_kamis-fig44-integration.patch`.
 
 ### (Reference) county ↔ GAUL24 lookup
 `county_key.parquet` — join key (FAO GAUL 2024); not a standalone dataset.

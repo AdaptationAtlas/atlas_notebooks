@@ -78,7 +78,15 @@ Top breeds: Mixed, Zebu, East African Goat, Red Maasai, Blackhead Persian, Galla
 Re-run: `/Users/pstewarda/miniforge3/bin/python3 data/KE-enso-explorer/_sources/kamis_build.py` (3 min live;
 `--from-cache` offline; `--dry-run` to gate without writing; `--list` to re-verify ids).
 
-## 4. Figure 4.4
+## 4. Figure 4.4 — WITHDRAWN to a patch (scope correction, same day)
+
+Pete re-scoped this task to **data + metadata + an update skill**; the notebook is not this track's to
+edit. The integration below had already landed in `f51246e`; it was reverted in the next commit and is
+preserved, verified, as `dispatches/2026-10-23_kamis-fig44-integration.patch` (`git apply --3way`). The
+data is backward compatible with the un-wired notebook: KAMIS rows are `Wholesale`, so the Figure 4.4
+Retail filter ignores them, `n_quotes` is unused, and the terms-of-trade legs are FEWS NET only.
+
+What the patch does:
 
 - Commodity picker (was "Retail Item") lists the four KAMIS species for any county with quotes; Panel A titles
   say which source is on screen.
@@ -90,13 +98,37 @@ Re-run: `/Users/pstewarda/miniforge3/bin/python3 data/KE-enso-explorer/_sources/
   `KAMIS Livestock Spec` jump button. Figure 4.4B (FEWS XBT trade) is unchanged: it is a cross-border grain
   layer and has no livestock dimension to extend.
 
+## 4b. Fit with the data update system
+
+- Skill: `.agents/skills/update-kamis-market-prices/SKILL.md` (same shape as `harvest-ndma-bulletins` /
+  `update-climate-drivers`: when to run, commands, gates, traps, metadata that moves with the data).
+- Upstream watch: `kamis_build.py --check` prints a `scripts/check_upstream_sources.py`-shaped record
+  (`kind: date`, banked vs portal newest quote date per species) and exits 2 when NEW. The probe is four
+  `per_page=1` requests (rows are date-descending, row 1 = newest). Wiring it into the watch is one
+  function in that script, which another session is editing right now, so it is left to that session:
+
+  ```python
+  def src_kamis():
+      sys.path.insert(0, str(SOURCES)); import kamis_build as kb
+      b, u = kb.banked_latest(), kb.probe_latest()
+      bmax, umax = max(filter(None, b.values()), default=None), max(filter(None, u.values()), default=None)
+      return dict(kind="date", banked=bmax, upstream=umax,
+                  note=", ".join(f"{k} {b.get(k)}->{v}" for k, v in u.items() if v and (not b.get(k) or v > b[k])) or "current",
+                  action="skill update-kamis-market-prices")
+  ```
+- Sidecars via `meta_build.py`; CDH draft via `provenance_build.py`; CI via `tools/ci_release_assertions.py`.
+
 ## 5. Provenance and governance
 
 - CDH v0.3.0 draft record at `data/KE-enso-explorer/_sources/cdh_local/kenya-market-prices-kamis.yaml`.
   `provenance_build.py` now falls back to `_sources/cdh_local/` when neither upstream path has the id, marks the
   entry `state: draft`, `state_basis: local-draft`, and records the gap. Rebuild diff: +1 entry, 0 lines changed
   elsewhere. Drawer key `market_prices_kamis` resolves; Section 6 catalogue card renders automatically.
-- **Licence is unstated** on `kamis.kilimo.go.ke` (no terms, no notice). Posture mirrors D62/D63: display and
+- **Licence is unstated** on `kamis.kilimo.go.ke`: footer asserts `Copyright © KAMIS 2026`, no terms of use
+  anywhere; contact `info@kilimo.go.ke` / +254-20-2718870; About page credits NARIGP (World Bank-funded MoALD
+  project) for the system. The portal has a "Members" login, so member terms may exist that the public pages
+  do not show. First asks: MoALD Agribusiness and Market Development directorate (owns KAMIS), the NARIGP
+  coordination unit, and `info@kilimo.go.ke`. Note the name: it is **KAMIS (MoALD)**, not KIAMIS (KALRO). Posture mirrors D62/D63: display and
   derived medians only, no S3/CDH upload, no bulk download, until MoALD confirms terms.
 
 ## 6. Open

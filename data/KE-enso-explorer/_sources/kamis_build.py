@@ -50,11 +50,21 @@ DATA FACTS THAT DRIVE THE QC (observed on the 2021-01-01..2026-10-23 pull, 116,6
   * No coordinates -> plain parquet, not GeoParquet.
 
 RUN (needs pyarrow, pandas, openpyxl: /Users/pstewarda/miniforge3/bin/python3)
+  python3 data/KE-enso-explorer/_sources/kamis_build.py --check      # upstream watch probe, exit 2 if NEW
   python3 data/KE-enso-explorer/_sources/kamis_build.py --list
   python3 data/KE-enso-explorer/_sources/kamis_build.py --dry-run
   python3 data/KE-enso-explorer/_sources/kamis_build.py
   python3 data/KE-enso-explorer/_sources/kamis_build.py --from-cache   # re-run offline
 Raw OOXML snapshots are cached in _sources/.kamis_cache/ (git-ignored).
+
+UPSTREAM WATCH CONTRACT (scripts/check_upstream_sources.py)
+  `--check` prints one record in that script's shape:
+      {"kind": "date", "banked": <max period_date in market_prices_kamis.parquet>,
+       "upstream": <newest quote date the portal serves for any of the 4 species>,
+       "note": ..., "action": "skill update-kamis-market-prices"}
+  and exits 2 when upstream > banked (NEW), 0 when current, 1 on a probe failure. The probe is
+  four per_page=1 HTML requests (rows come back date-descending, so row 1 is the newest quote).
+  `probe_latest()` / `banked_latest()` are importable for a src_kamis() entry in that script.
 """
 from __future__ import annotations
 
@@ -179,6 +189,52 @@ def fetch_excel(pid: int, start: str, end: str, from_cache: bool) -> tuple[list[
     if hdr[:len(HEADERS_EXPECTED)] != HEADERS_EXPECTED:
         raise RuntimeError(f"KAMIS export schema drifted.\n  expected {HEADERS_EXPECTED}\n  got      {hdr}")
     return hdr, [list(r) for r in rows[1:] if any(c is not None for c in r)]
+
+
+def probe_latest(pids=None, start: str = HISTORY_FLOOR) -> dict[str, str | None]:
+    """Newest quote date per species on the portal. The results table is date-descending, so
+    the first row of a per_page=1 request is the latest quote (None when the species has none)."""
+    out: dict[str, str | None] = {}
+    today = dt.date.today().isoformat()
+    for pid in (pids or sorted(SPECIES)):
+        page = get(f"{SEARCH}?{qs(pid, start, today, per_page=1)}").decode("utf-8", "replace")
+        rows = [t for t in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S) if "<td" in t]
+        m = re.search(r"<td[^>]*>\s*(\d{4}-\d{2}-\d{2})\s*</td>", rows[0]) if rows else None
+        out[SPECIES[pid][0]] = m.group(1) if m else None
+    return out
+
+
+def banked_latest() -> dict[str, str | None]:
+    """Newest period_date per species in the served market-day parquet (None if absent)."""
+    import pyarrow.parquet as pq
+    p = DATA / "market_prices_kamis.parquet"
+    if not p.is_file():
+        return {name: None for name, _ in SPECIES.values()}
+    t = pq.read_table(p, columns=["species", "period_date"]).to_pandas()
+    mx = t.groupby("species")["period_date"].max().to_dict()
+    return {name: (str(mx[name])[:10] if name in mx else None) for name, _ in SPECIES.values()}
+
+
+def check_upstream() -> int:
+    """Upstream-watch probe. Prints a scripts/check_upstream_sources.py-shaped record; exit 2 = NEW."""
+    banked = banked_latest()
+    try:
+        up = probe_latest()
+    except Exception as exc:  # noqa: BLE001 - report, do not guess freshness
+        print(json.dumps(dict(kind="date", banked=max(filter(None, banked.values()), default=None),
+                              upstream=None, note=f"probe failed: {exc}", status="unreachable",
+                              action="")))
+        return 1
+    b_max = max(filter(None, banked.values()), default=None)
+    u_max = max(filter(None, up.values()), default=None)
+    newer = {k: v for k, v in up.items() if v and (banked.get(k) is None or v > banked[k])}
+    status = "NEW" if newer else "current"
+    rec = dict(kind="date", banked=b_max, upstream=u_max, status=status,
+               per_species={k: {"banked": banked.get(k), "upstream": up.get(k)} for k in up},
+               note=(f"newer quotes for {', '.join(sorted(newer))}" if newer else "portal has no quotes after banked dates"),
+               action="skill update-kamis-market-prices (kamis_build.py, then meta_build.py + _site sync + bump)" if newer else "")
+    print(json.dumps(rec, indent=1))
+    return 2 if newer else 0
 
 
 # ---------------------------------------------------------------- clean --
@@ -341,7 +397,12 @@ def main() -> int:
     ap.add_argument("--skip-portal-total", action="store_true",
                     help="skip the independent per_page=1 row-count gate (offline)")
     ap.add_argument("--pin-fdw", action="store_true", help="print the FDW fingerprint and exit")
+    ap.add_argument("--check", action="store_true",
+                    help="upstream-watch probe: banked vs portal newest quote date; exit 2 when NEW")
     a = ap.parse_args()
+
+    if a.check:
+        return check_upstream()
 
     if a.pin_fdw:
         fdw, fp = fdw_subset_and_fingerprint()
