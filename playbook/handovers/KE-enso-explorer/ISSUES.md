@@ -935,7 +935,42 @@ V2-64 gates V2-65/66/68 — settle the index before rewriting the engine or writ
   at any timescale; the annual-scale drought view is SPEI-12 at a fixed anchor month, already
   produced for every window.
 
-- **KE-50 · Upstream market-data scout: KAOP / KIAMIS / KAZNET · OPEN (2026-10-05).**
+- **KE-50 · KAMIS market data expansion · BUILT & VERIFIED (2026-10-23, build 3031925) — scout note below retained for the record.**
+  Pete's call (below) taken as "build it". Full build note:
+  `dispatches/2026-10-23_kamis-market-data-expansion.md`. What landed:
+  1. **Harvester** `data/KE-enso-explorer/_sources/kamis_build.py` (git-full, no auth). **Corrects the scout
+     note's pagination claim:** the HTML table pages by a CodeIgniter *offset in the URL path*
+     (`/site/market_search/<offset>`), `page=` is ignored, and `per_page=1` makes the pagination block
+     enumerate every row, so its last offset + 1 is the exact total. `export=excel` honours `per_page`
+     and returns a whole window in one OOXML file. The builder pulls one export per species-year and
+     gates the download against the portal total: **116,575 priced quotes** (Cattle 43,935 · Sheep
+     31,430 · Goat 37,725 · Camel 3,548) on 2026-10-23, matched exactly. The prototype date-window
+     walker in `hazards_prototype` was audited, smoke-tested (passes), and found to be the wrong
+     mechanism (it truncates at `per_page` without reading the offset pages); it was NOT edited.
+  2. **Data facts that drive the QC** (all observed): 99.8% of live-animal quotes sit in the
+     *Wholesale* column (KES per head at the livestock market); 2021-05-24 is the history floor AND an
+     11,079-quote bulk backfill carrying the upload date (`launch_day_bulk`); 3,203 exact duplicates;
+     a county named `test` (345 quotes); 591 x5/x0.2 outliers vs the same market-day median; hyphenated
+     county spellings canonicalised to `county_key.parquet`; camel quotes stop 2025-11-24; reporting
+     thins sharply after 2023. Flagged, never dropped (11.9% flagged).
+  3. **Outputs:** `market_prices_kamis.parquet` (116,575 market-day quotes with breed, grade, sex,
+     supply volume, `qc_flag`) and `market_prices.parquet` rebuilt as a **gated union**: the 27,406
+     FEWS NET rows preserved by row count AND sha256 fingerprint, plus 7,800 county x market x species
+     x month wholesale medians (`Cattle/Sheep/Goats/Camels (Live, all grades)`, unit `head`,
+     `n_quotes`). ToT legs untouched (FEWS goat/maize only). CI assertions guard all of this.
+  4. **Figure 4.4:** commodity picker now offers the four KAMIS species; a new **Panel C** shows the
+     market-day quotes by grade (colour) and sex (symbol) with breed and animals-on-offer in the tip,
+     plus grade medians and sex mix; card copy, caveats, footer `about` and a `KAMIS Livestock Spec`
+     jump updated; `.kamis-year-span` added to the D60 span family. Figure 4.4B (XBT trade) unchanged.
+  5. **Provenance:** CDH v0.3.0 draft record held notebook-locally at
+     `_sources/cdh_local/kenya-market-prices-kamis.yaml` (the pipeline repo was not written to);
+     `provenance_build.py` now reads `_sources/cdh_local/` as a `draft` / `local-draft` fallback;
+     entry `kenya-market-prices-kamis` (aliases `market_prices_kamis`, `kamis`). **Licence is
+     UNSTATED** on the portal: displayed as monthly medians, no S3/CDH upload, no bulk CSV.
+  6. **Still open:** a licence/terms ask to MoALD; moving the draft record into
+     `hazards_prototype/metadata/cdh/`; a gazetteer join for market coordinates (KAOP ward endpoint).
+
+- **KE-50 (scout) · Upstream market-data scout: KAOP / KIAMIS / KAZNET · superseded by the build above (2026-10-05).**
   Asked whether these three can complement the explorer's price layer. Two of the three are the
   wrong door; one new source is worth building. Full note:
   `dispatches/2026-10-05_market-data-scout-kaop-kiamis-kaznet.md`. All claims re-verified from

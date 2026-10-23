@@ -155,6 +155,45 @@ def check_data_parquets():
     assert len(df_exp) >= 47, f"exposure_totals should cover 47 counties, found {len(df_exp)}"
     log("DATA", "exposure_totals.parquet: Denominator baselines verified.", status="PASS")
 
+    # 6. market_prices.parquet (FEWS NET FDW history UNION MoALD KAMIS monthly medians)
+    #    and market_prices_kamis.parquet (market-day quotes). The FDW history must be
+    #    preserved exactly; the KAMIS rows must sit at or after the portal's 2021 floor.
+    mp_p = DATA_DIR / "market_prices.parquet"
+    mk_p = DATA_DIR / "market_prices_kamis.parquet"
+    for pth in (mp_p, mk_p):
+        if not pth.exists():
+            raise CIAssertionFailure(f"Missing {pth}")
+    df_mp = pd.read_parquet(mp_p)
+    fdw = df_mp[df_mp["source"].str.startswith("FEWS NET FDW")]
+    kam = df_mp[df_mp["source"].str.startswith("MoALD KAMIS")]
+    assert len(fdw) == 27406, f"FEWS NET FDW history should be 27,406 rows, found {len(fdw):,}"
+    assert int(fdw["year"].min()) == 2000 and int(fdw["year"].max()) >= 2026, \
+        f"FEWS NET FDW history should span 2000-2026, found {fdw['year'].min()}-{fdw['year'].max()}"
+    assert (fdw["product"] == "Goats (Local Quality)").sum() == 4864, "FEWS NET goat series (ToT leg) altered"
+    assert (fdw["product"] == "Maize Grain (White)").sum() == 9512 + 1723, "FEWS NET maize series (ToT leg) altered"
+    assert len(kam) > 0, "No MoALD KAMIS rows in market_prices.parquet"
+    assert int(kam["year"].min()) >= 2021, f"KAMIS rows before the 2021 portal floor: {kam['year'].min()}"
+    kam_products = {"Cattle (Live, all grades)", "Sheep (Live, all grades)", "Goats (Live, all grades)", "Camels (Live, all grades)"}
+    assert set(kam["product"]) == kam_products, f"KAMIS union products drifted: {sorted(set(kam['product']))}"
+    assert (kam["price_type"] == "Wholesale").all() and (kam["unit"] == "head").all(), "KAMIS union rows must be Wholesale, KES per head"
+    assert kam["n_quotes"].notna().all() and (kam["n_quotes"] >= 1).all(), "KAMIS union rows must carry n_quotes >= 1"
+    counties = set(pd.read_parquet(DATA_DIR / "county_key.parquet")["county"])
+    bad_cty = set(kam["county"]) - counties
+    assert not bad_cty, f"KAMIS union rows carry non-canonical counties: {sorted(bad_cty)}"
+    df_mk = pd.read_parquet(mk_p)
+    need = {"county", "county_raw", "market", "species", "product", "classification", "grade", "sex",
+            "price_type", "year", "month", "period_date", "value_kes", "unit", "supply_volume", "qc_flag"}
+    assert need <= set(df_mk.columns), f"market_prices_kamis.parquet missing columns: {sorted(need - set(df_mk.columns))}"
+    assert set(df_mk["species"]) == {"Cattle", "Sheep", "Goat", "Camel"}, f"KAMIS species drifted: {sorted(set(df_mk['species']))}"
+    assert int(df_mk["year"].min()) >= 2021, "KAMIS market-day rows before the 2021 portal floor"
+    clean = df_mk[(df_mk["qc_flag"] == "") & (df_mk["price_type"] == "Wholesale")]
+    assert len(clean) > 0, "No clean wholesale KAMIS quotes"
+    assert (df_mk.loc[df_mk["period_date"] == "2021-05-24", "qc_flag"].str.contains("launch_day_bulk")).all(), \
+        "2021-05-24 bulk-backfill rows must be flagged launch_day_bulk"
+    assert (df_mk[df_mk["county"].isna()]["qc_flag"].str.contains("bad_county")).all(), "unmapped counties must be flagged bad_county"
+    log("DATA", f"market_prices.parquet: FDW history 27,406 rows preserved + {len(kam):,} KAMIS monthly medians ({kam['year'].min()}-{kam['year'].max()}); "
+                f"market_prices_kamis.parquet: {len(df_mk):,} market-day quotes, {len(clean):,} clean wholesale.", status="PASS")
+
 def check_cross_dataset_value_equality():
     """Verify mutual consistency between raw climatology, hindcast skill, and census baselines."""
     log("INTEGRITY", "Performing cross-dataset value equality assertions...")

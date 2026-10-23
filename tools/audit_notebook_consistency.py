@@ -266,6 +266,7 @@ def main() -> int:
         "xbt-year-span",
         "fig46-rw-span",
         "napr-year-span",
+        "kamis-year-span",
     ]
     missing_spans = [s for s in required_spans if s not in qmd]
     if missing_spans:

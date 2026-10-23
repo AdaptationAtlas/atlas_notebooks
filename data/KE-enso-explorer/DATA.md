@@ -179,6 +179,11 @@ non-authored datasets are tracked in
   and derived pastoral lactation/offtake parameters in the Section 1.2 Valuation Engine (§18) are
   governed separately under the 4-tier NDMA copyright posture (**Decision D62 / D63**). NDMA and the
   Kenya Meteorological Department (KMD) are also cited in the institutional advisory directory.
+- **`market_prices.parquet` is now a UNION (2026-10-23):** the 27,406 FEWS NET rows are preserved
+  byte-for-byte (row count + content fingerprint gated in `_sources/kamis_build.py`) and the MoALD
+  KAMIS live-animal monthly medians (§20) are appended with `source = 'MoALD KAMIS kamis.kilimo.go.ke'`,
+  `price_type = 'Wholesale'`, `unit = 'head'` and an `n_quotes` column (NULL on FEWS NET rows). The
+  terms-of-trade legs read the FEWS NET goat and maize series only.
 - **Files:** `ipc_county.parquet` · `market_prices.parquet` · `xbt_trade.parquet` (+`.meta.json`).
 
 ### 9. ACLED — conflict
@@ -280,14 +285,40 @@ non-authored datasets are tracked in
 - **Source:** CHIRPS v3 subcounty seasonal normal extracts (`subcounty_rainfall_climatology.parquet`) and Kenya Meteorological Department (KMD) Common Alerting Protocol (CAP) feed (`kmd_cap_county_active.parquet`).
 - **Files:** `subcounty_rainfall_climatology.parquet`, `kmd_cap_county_active.parquet`.
 
+### 20. MoALD KAMIS — live-animal market prices by grade and sex (cattle, sheep, goats, camels)
+- **Source/URL:** Ministry of Agriculture and Livestock Development (MoALD), Kilimo AgriMarkets Market
+  Information System (KAMIS) <https://kamis.kilimo.go.ke/site/market>; search export
+  `/site/market_search?product[]=<id>&start=&end=&per_page=500000&export=excel` (OOXML served with
+  `.xls` headers). Product ids: Cattle 140 · Sheep 167 · Goat 168 · Camel 186 (`--list` re-verifies).
+  **Not KIAMIS** (`kiamis.kalro.org`, a farmer registry with no prices).
+- **Reproducibility:** **git-full** — `_sources/kamis_build.py` (no auth, no key; raw OOXML cached in
+  `_sources/.kamis_cache/`, git-ignored; run log in `_sources/kamis_build_ledger.json`).
+- **How the portal pages (corrects the 2026-10-05 scout note):** the HTML table pages by a CodeIgniter
+  offset in the URL path (`/site/market_search/<offset>`), the `page=` query parameter is ignored, and
+  `per_page=1` makes the pagination block enumerate every row — its last offset + 1 is the exact total,
+  which the builder uses as an independent row-count gate (116,634 rows on 2026-10-23, matched exactly).
+- **Licence:** **UNSTATED** — the portal carries no licence, terms of use or copyright notice; absence of
+  a notice is not a grant. Read for analysis, display monthly medians, **no S3/CDH upload, no bulk CSV**
+  until MoALD confirms terms. CDH draft record held locally at `_sources/cdh_local/kenya-market-prices-kamis.yaml`
+  (state `draft`, basis `local-draft`) pending a move into `hazards_prototype/metadata/cdh/`.
+- **Data facts that drive the QC:** 99.8% of live-animal quotes sit in the portal's *Wholesale* column
+  (per-head price at the livestock market; the Retail column is empty for animals). 2021-05-24 is the
+  history floor **and** an 11,079-quote bulk backfill carrying the upload date → `launch_day_bulk`.
+  3,203 exact duplicates → `duplicate`. A county named `test` → `bad_county`. 591 order-of-magnitude
+  outliers vs the same market-day median → `outlier_vs_marketday_median`. Hyphenated county spellings
+  (`Tana-River`, `Homa-bay`, `Muranga`) canonicalised to `county_key.parquet`; raw kept in `county_raw`.
+  Camel quotes stop 2025-11-24. Reporting thins sharply after 2023. No coordinates (plain parquet).
+- **Files:** `market_prices_kamis.parquet` (market-day quotes, flagged not dropped, +`.meta.json`) and
+  the KAMIS monthly-median rows inside `market_prices.parquet` (§8).
+
 ### (Reference) county ↔ GAUL24 lookup
 `county_key.parquet` — join key (FAO GAUL 2024); not a standalone dataset.
 
 ---
 
 ## State summary (v3.11.0)
-- **19 source-grouped dataset families** across **34 parquet files** + JSON bundles in `data/KE-enso-explorer/`.
-- Reproducible from git alone (**git-full**): `enso_*` driver/outlook/hindcast sets (§4, §5, §17), `harveststat_county_production` (§14), `ndma_bulletin_index` (§15), `population_knbs_census_adm1` (§16), and `economic_valuation_*` (§18).
+- **20 source-grouped dataset families** across **35 parquet files** + JSON bundles in `data/KE-enso-explorer/`.
+- Reproducible from git alone (**git-full**): `enso_*` driver/outlook/hindcast sets (§4, §5, §17), `harveststat_county_production` (§14), `ndma_bulletin_index` (§15), `population_knbs_census_adm1` (§16), `economic_valuation_*` (§18), and `market_prices_kamis` + the KAMIS rows of `market_prices` (§20).
 - **git-transform**: NAPR, GESI, AFA-rice, NDVI, XBT, exposure, ASAP (script in repo, raw on OneDrive).
 - **D409-only**: CHIRPS, FAOSTAT, IPC, market prices, ACLED, ReliefWeb, `driver_indices` base columns.
 

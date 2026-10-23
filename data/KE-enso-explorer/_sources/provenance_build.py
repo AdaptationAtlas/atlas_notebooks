@@ -14,6 +14,10 @@ Inputs (read-only; nothing in hazards_prototype is written):
   metadata/catalogue/*.json      internal host/transfer inventory (issue #29)
   metadata/cdh/README.md         cdh-catalog PR number + submission state per record
   _sources/provenance_keymap.json  notebook handle -> record id routing (ids only)
+  _sources/cdh_local/*.yaml      notebook-local DRAFT records awaiting a move into
+                                 hazards_prototype/metadata/cdh/ (state "draft",
+                                 state_basis "local-draft"); read only when no upstream
+                                 record of the same id exists
 
 `state` is PROBED, not assumed: when a cdh-metadata-standard checkout is available the
 real validator decides authored vs draft. Point CDH_STD at it, or let the script find
@@ -47,6 +51,7 @@ HERE = Path(__file__).resolve().parent
 NB_REPO = HERE.parents[2]                       # atlas_notebooks worktree root
 KEYMAP = HERE / "provenance_keymap.json"
 OUT = HERE.parent / "provenance.json"
+LOCAL_CDH = HERE / "cdh_local"                  # notebook-local draft records (see docstring)
 
 CDH_CATALOG = "https://github.com/CGIAR-Climate-Data-Hub/cdh-catalog"
 
@@ -322,14 +327,17 @@ def build_entry(spec: dict, root: Path, validator: Path | None,
     key = spec["key"]
     cdh_id, cat_id = spec.get("cdh"), spec.get("catalogue")
 
-    cdh_path = draft_path = None
+    cdh_path = draft_path = local_path = None
     if cdh_id:
         p = root / "metadata" / "cdh" / f"{cdh_id}.yaml"
         d = root / "metadata" / "cdh" / "draft" / f"{cdh_id}.yaml"
+        l = LOCAL_CDH / f"{cdh_id}.yaml"
         if p.is_file():
             cdh_path = p
         elif d.is_file():
             cdh_path = draft_path = d
+        elif l.is_file():
+            cdh_path = local_path = l
 
     rec = yaml.safe_load(cdh_path.read_text()) if cdh_path else None
     cat = None
@@ -356,6 +364,12 @@ def build_entry(spec: dict, root: Path, validator: Path | None,
         if draft_path:
             state, state_basis = "draft", "draft-directory"
             gaps.append("Held as a draft record; not submitted to cdh-catalog.")
+        elif local_path:
+            state, state_basis = "draft", "local-draft"
+            gaps.append(
+                "Held as a notebook-local draft record (data/KE-enso-explorer/_sources/cdh_local/); "
+                "not yet moved into hazards_prototype/metadata/cdh/ nor submitted to cdh-catalog."
+            )
         elif ver != "v0.3.0":
             state, state_basis = "draft", "version-probe"
             gaps.append(f"CDH record is schema {ver or 'unversioned'}, not v0.3.0.")
@@ -471,7 +485,8 @@ def build_entry(spec: dict, root: Path, validator: Path | None,
             "updated": (rec or {}).get("updated"),
         },
         "record": {
-            "cdh": str(cdh_path.relative_to(root)) if cdh_path else None,
+            "cdh": (f"atlas_notebooks:{local_path.relative_to(NB_REPO)}" if local_path
+                    else str(cdh_path.relative_to(root)) if cdh_path else None),
             "catalogue": f"metadata/catalogue/{cat_id}.json" if cat else None,
             "catalog_pr": (pr or {}).get("url"),
             "catalog_pr_state": (pr or {}).get("submission_state"),
@@ -526,6 +541,7 @@ def main() -> None:
         "sources": {
             "cdh": "hazards_prototype/metadata/cdh/",
             "catalogue": "hazards_prototype/metadata/catalogue/",
+            "local_drafts": "data/KE-enso-explorer/_sources/cdh_local/",
             "validator": str(validator) if validator else None,
         },
         "state_values": ["authored", "draft", "invalid", "catalogue-only", "undocumented"],
