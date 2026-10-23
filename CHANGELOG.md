@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031933**: Driver refresh: October 2026 IRI ENSO plume (27 models, decoded from figure slot 2026/10 after the apex host's TLS cert broke), CPC ENSO-state probabilities (Oct issue), SINTEX-F IOD plume (Sep init); fetch_iri_plume.py manual mode now tolerates a dead Quick Look page and tries both figure slots; update_drivers.py --allow-stale-plume actually continues past a failed IRI step
+- **Build 3031932**: KAMIS handover for the notebook developer (HANDOVER_2026-10-23_kamis-notebook-integration.md), decision D65 logged, update-kamis-market-prices skill mirrored into .claude/skills for Antigravity discovery, provenance keymap pointed at market_prices_kamis.parquet.enc, handover README status line
 - **Build 3031931**: Initialize structured inventory register for methods monograph and controlled glossary (Step 1)
 - **Build 3031930**: Obfuscated delivery for the MoALD KAMIS market-day quotes: kamis_build.py now serves market_prices_kamis.parquet.enc (KEP1 container, AES-256-GCM, keyfile or PBKDF2 password mode) with the plain parquet and key git-ignored, helpers/encryptedParquet.js decrypts in the browser for DuckDBClient (DuckDB-WASM cannot read DuckDB parquet encryption), CI decrypts via the builder or skips without a key; documented in the CDH draft, DATA.md, sidecar, skill and dispatch as a courtesy to MoALD, not access control
 - **Build 3031929**: Upstream watch: KAMIS row delegates to kamis_build.py --check; interpreter guard in gate scripts; AGENTS.md data-update map (3 tiers + watch) and scripts/README subsection

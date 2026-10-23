@@ -905,3 +905,26 @@ GitHub #48, tracker entries V2-64…V2-74). Target version **v2.11**.
      - Synchronized all 7 skills across `.agents/skills/` and `.claude/skills/` so Antigravity discovers all data-extraction and QA skills.
      - Built `tools/audit_notebook_consistency.py` (10-point static consistency verifier) and `tools/bump_version_build.py` (automated 6-point version/build synchronization tool).
 
+
+## D65 — MoALD KAMIS livestock prices: data-track scope, federated draft record and obfuscated delivery (2026-10-23)
+
+- **Scope.** The KAMIS track (KE-50) delivers **data, metadata and an update skill** that fit the project's data
+  update system; it does not edit `notebook_v3.qmd`. The verified Figure 4.4 integration is held as a forward patch
+  (`dispatches/2026-10-23_kamis-fig44-integration.patch`) with a developer handover
+  (`HANDOVER_2026-10-23_kamis-notebook-integration.md`).
+- **Union contract.** `market_prices.parquet` = the 27,406 FEWS NET rows preserved byte-for-byte (row count and
+  sha256 fingerprint gated in `_sources/kamis_build.py`) + KAMIS county × market × species × month **medians** of
+  clean wholesale quotes (`price_type = 'Wholesale'`, `unit = 'head'`, `n_quotes`). The terms-of-trade legs read
+  FEWS NET only. KAMIS rows are invisible to the un-wired notebook by construction.
+- **Quote-level file is obfuscated, by choice.** `market_prices_kamis.parquet.enc` (KEP1 container, AES-256-GCM;
+  keyfile or PBKDF2 password mode; browser side `helpers/encryptedParquet.js`) is the only served form; the plain
+  parquet and key are git-ignored. This is a **courtesy to MoALD** while reuse terms are sought and is what we tell
+  partners we do. It is **not access control** (a static page must hold whatever decrypts) and must never be
+  described as protection. No S3/CDH upload, no bulk download, until MoALD confirms terms. DuckDB's own parquet
+  encryption (the GYGA precedent) does not work in DuckDB-WASM and is not an option.
+- **Federated metadata.** The CDH v0.3.0 record points at the portal as the location and at `kamis_build.py` as
+  the acquire-and-transpose code; it is held notebook-locally in `_sources/cdh_local/` (state `draft`,
+  basis `local-draft`, read by `provenance_build.py`) until it moves into `hazards_prototype/metadata/cdh/`.
+- **Facts that bind future work.** The portal pages by a path offset (`page=` is ignored); `per_page=1`
+  pagination gives exact totals; the Excel export honours `per_page`; 2021-05-24 is an 11,079-quote bulk
+  backfill and is never a market day; 99.8% of animal quotes are wholesale; it is KAMIS (MoALD), not KIAMIS (KALRO).
