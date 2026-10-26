@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 303102602**: Wire interactive glossary tooltips and link citable methods monograph into notebook header (Phase 4)
 - **Build 303102601**: Compile citable methods monograph, companion book PDF, and wire Check 11 living parity gate into CI (Phase 3)
 - **Build 3031935**: Establish method card & glossary schemas and scaffold 25 modular method cards plus master terms.yml (Step 2)
 - **Build 3031934**: Fix analogue-year selection reading the ENSO/IOD plume by column position (data[2]) - the October issue shifted that column from OND to NDJ; now resolved by season label (target season, then OND). Plume captions compute dynamical/statistical model counts instead of hard-coding 24/14/10
