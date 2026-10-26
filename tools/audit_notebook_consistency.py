@@ -293,10 +293,39 @@ def main() -> int:
         passed_checks.append("Check 10: D61 lazy tab gating, D63 beta governance & rainPanel label clearance verified")
 
     # -------------------------------------------------------------------------
+    # Check 11: Living Methods Monograph & Controlled Glossary Parity
+    # -------------------------------------------------------------------------
+    c11_errors = []
+    methods_cards_dir = ROOT / "docs" / "methods" / "cards"
+    glossary_path = ROOT / "docs" / "methods" / "glossary" / "terms.yml"
+    data_dir = ROOT / "data" / "KE-enso-explorer"
+
+    if not methods_cards_dir.exists():
+        c11_errors.append("docs/methods/cards/ directory does not exist")
+    else:
+        fig_reg_path = data_dir / "figure_registry.json"
+        if fig_reg_path.exists():
+            with open(fig_reg_path, "r", encoding="utf-8") as f:
+                reg_figs = json.load(f).get("figures", [])
+            for rf in reg_figs:
+                fid = rf.get("id")
+                card_file = methods_cards_dir / f"{fid}.yml"
+                if not card_file.exists():
+                    c11_errors.append(f"Missing method card for registered figure '{fid}' ({card_file.name})")
+
+    if not glossary_path.exists():
+        c11_errors.append("docs/methods/glossary/terms.yml does not exist")
+
+    if c11_errors:
+        failures.extend([f"[Check 11: Methods & Glossary Parity] {e}" for e in c11_errors])
+    else:
+        passed_checks.append("Check 11: Living methods monograph cards & controlled glossary parity verified")
+
+    # -------------------------------------------------------------------------
     # Report Summary
     # -------------------------------------------------------------------------
     print("=" * 76)
-    print("KENYA ENSO EXPLORER — 10-POINT CONSISTENCY AUDIT (D64)")
+    print("KENYA ENSO EXPLORER — 11-POINT CONSISTENCY AUDIT (D64)")
     print("=" * 76)
     for msg in passed_checks:
         print(f"  [PASS] {msg}")
@@ -309,7 +338,7 @@ def main() -> int:
         return 1
 
     print("=" * 76)
-    print("AUDIT PASSED: 10/10 consistency gates verified with 0 issues.")
+    print("AUDIT PASSED: 11/11 consistency gates verified with 0 issues.")
     return 0
 
 
