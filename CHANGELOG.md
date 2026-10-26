@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 3031935**: Establish method card & glossary schemas and scaffold 25 modular method cards plus master terms.yml (Step 2)
 - **Build 3031934**: Fix analogue-year selection reading the ENSO/IOD plume by column position (data[2]) - the October issue shifted that column from OND to NDJ; now resolved by season label (target season, then OND). Plume captions compute dynamical/statistical model counts instead of hard-coding 24/14/10
 - **Build 3031933**: Driver refresh: October 2026 IRI ENSO plume (27 models, decoded from figure slot 2026/10 after the apex host's TLS cert broke), CPC ENSO-state probabilities (Oct issue), SINTEX-F IOD plume (Sep init); fetch_iri_plume.py manual mode now tolerates a dead Quick Look page and tries both figure slots; update_drivers.py --allow-stale-plume actually continues past a failed IRI step
 - **Build 3031932**: KAMIS handover for the notebook developer (HANDOVER_2026-10-23_kamis-notebook-integration.md), decision D65 logged, update-kamis-market-prices skill mirrored into .claude/skills for Antigravity discovery, provenance keymap pointed at market_prices_kamis.parquet.enc, handover README status line
