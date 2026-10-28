@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ## [3.11.0] - 2026-10-19
 
 ### Added
+- **Build 303102801**: Adversarial review remediation for the method-card enrichment: removed dead van2021relative citation (404 DOI), replaced KMSA with KMD in method cards, inventory and registry titles, scrubbed internal decision codes from glossary references, corrected Section 1.2 sub-county prior text to MapSPAM 2020 v1r2 crop area and KPHC 2019 constituency livestock counts, synced figure_registry.json titles and figure numbers with the methods inventory, fixed five scaffold cards to validate against the method-card JSON schema, and replaced the same phantom Climate Dynamics citation on the RONI glossary term with the Environmental Research Letters paper
+- **Build 303102701**: Deep scientific enrichment of four core method cards (Figure 3.1 empirical quantiles, Figure 3.1B consecutive sequences, Table 2.3 forecast verification, Figure 1.2 valuation engine) with measured CHIRPS skewness and LOOCV hindcast statistics; monograph compiler now renders equation labels, rationale blocks and per-card references; 11 new controlled glossary terms; decision codes scrubbed from all method cards and chapter intros
 - **Build 303102602**: Wire interactive glossary tooltips and link citable methods monograph into notebook header (Phase 4)
 - **Build 303102601**: Compile citable methods monograph, companion book PDF, and wire Check 11 living parity gate into CI (Phase 3)
 - **Build 3031935**: Establish method card & glossary schemas and scaffold 25 modular method cards plus master terms.yml (Step 2)

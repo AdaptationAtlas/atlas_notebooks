@@ -23,6 +23,23 @@ import json
 import sys
 from pathlib import Path
 
+# --- interpreter guard -------------------------------------------------------------
+# `python3` on this Mac is Homebrew's and has no PyYAML; the data stack lives in miniforge.
+# Re-exec there instead of failing with ModuleNotFoundError so `python3 <script>` in
+# AGENTS.md / the skills keeps working. CI (GitHub) installs the deps, so the guard is inert.
+def _ensure_data_stack(mods=("yaml",)):
+    import importlib.util, os, sys
+    if all(importlib.util.find_spec(m) for m in mods):
+        return
+    alt = "/Users/pstewarda/miniforge3/bin/python3"
+    if os.path.exists(alt) and os.path.realpath(sys.executable) != os.path.realpath(alt):
+        os.execv(alt, [alt, *sys.argv])
+    sys.exit(f"missing {mods}; run with a python that has them (e.g. {alt})")
+
+
+_ensure_data_stack()
+# ------------------------------------------------------------------------------------
+
 try:
     import yaml
 except ImportError:
@@ -53,7 +70,7 @@ CHAPTER_DEFINITIONS = [
         "file": "03_precipitation_climatology_and_regimes.qmd",
         "key": "03_precipitation_climatology_and_regimes",
         "title": "Precipitation Climatology, Empirical Quantiles & Regimes",
-        "intro": "This chapter defines the non-parametric empirical quantile baselines ($P_{33}, P_{67}, P_{10}, P_{90}$) over the 1991–2020 WMO standard normal period. It provides mathematical rationale for treating extreme positive rainfall skewness without Gaussian distortion, and formalizes independent seasonal standardization for consecutive sequence classification (Decision D43 & D53)."
+        "intro": "This chapter defines the non-parametric empirical quantile baselines ($P_{33}, P_{67}, P_{10}, P_{90}$) over the 1991–2020 WMO standard normal period. It provides mathematical rationale for treating extreme positive rainfall skewness without Gaussian distortion, and formalizes independent seasonal standardization for consecutive sequence classification."
     },
     {
         "file": "04_satellite_earth_observation_and_hazards.qmd",
@@ -65,7 +82,7 @@ CHAPTER_DEFINITIONS = [
         "file": "05_agricultural_and_livestock_valuation.qmd",
         "key": "05_agricultural_and_livestock_valuation",
         "title": "Agricultural Production & Economic Valuation",
-        "intro": "This chapter formalizes the agricultural production anomaly functions, historical crop yield detrending, and the county economic capital valuation engine. It documents KNBS National Agriculture Production Report (NAPR) extractions, HarvestStat historical yields, and the subcounty spatial weight apportionment model under Decision D62/D63 Beta review governance."
+        "intro": "This chapter formalizes the agricultural production anomaly functions, historical crop yield detrending, and the county economic capital valuation engine. It documents KNBS National Agriculture Production Report (NAPR) extractions, HarvestStat historical yields, and the subcounty spatial weight apportionment model under Beta review governance."
     }
 ]
 
@@ -105,7 +122,9 @@ def format_card_to_markdown(card, prov_by_key):
     lines.append(math.get("approach", ""))
     lines.append("")
     if math.get("rationale"):
-        lines.append(f"*{math.get('rationale')}*")
+        lines.append("#### Methodological Rationale")
+        lines.append("")
+        lines.append(math.get("rationale").strip())
         lines.append("")
         
     eqs = math.get("equations", [])
@@ -113,7 +132,15 @@ def format_card_to_markdown(card, prov_by_key):
         lines.append("**Governing Mathematical Formulations:**")
         lines.append("")
         for eq in eqs:
-            lines.append("$$\n" + eq.get("latex", "") + "\n$$")
+            label = (eq.get("label") or "").strip()
+            desc = (eq.get("description") or "").strip()
+            if label and label != "Formulation Equation":
+                lines.append(f"**{label}.**" + (f" {desc}" if desc else ""))
+                lines.append("")
+            elif desc:
+                lines.append(desc)
+                lines.append("")
+            lines.append("$$\n" + eq.get("latex", "").strip() + "\n$$")
             lines.append("")
 
     # Inputs & Datasets Table
@@ -150,6 +177,24 @@ def format_card_to_markdown(card, prov_by_key):
         lines.append("### Controlled Vocabulary Keywords")
         tags = " &bull; ".join([f"**`{t}`**" for t in cterms])
         lines.append(tags)
+        lines.append("")
+
+    # Literature & Data References
+    cits = card.get("citations", [])
+    if cits:
+        lines.append("### References")
+        lines.append("")
+        for cit in cits:
+            apa = (cit.get("apa") or "").strip()
+            doi = (cit.get("doi") or "").strip()
+            url = (cit.get("url") or "").strip()
+            link = ""
+            if doi:
+                doi_safe = doi.replace("<", "%3C").replace(">", "%3E")
+                link = f" [https://doi.org/{doi_safe}](https://doi.org/{doi_safe})"
+            elif url:
+                link = f" [{url}]({url})"
+            lines.append(f"- {apa}{link}")
         lines.append("")
 
     lines.append("---")

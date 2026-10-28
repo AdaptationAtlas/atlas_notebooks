@@ -1,45 +1,106 @@
 id: fig_2_1
 figure_number: Figure 3.1
 section: '3'
-title: Multi-Decadal Precipitation Climatology & Standardized Anomalies
+title: Multi-Decadal Precipitation Climatology & Empirical Tercile Bounds
 analytical_question: How unusual was seasonal rainfall or drought across the historical
-  satellite record?
+  satellite record, and where do this season's totals sit against the empirical tercile
+  and extreme-decile bounds of the 1991–2020 normal?
 type: chart
 download_filename: chirps_precipitation_climatology
 target_monograph_chapter: 03_precipitation_climatology_and_regimes
-scientific_purpose: Quantify and communicate Multi-Decadal Precipitation Climatology
-  & Standardized Anomalies across Kenyan counties to inform anticipatory action and
-  climate adaptation planning.
+scientific_purpose: |
+  Kenya's rainfall is bimodal. The Intertropical Convergence Zone (ITCZ) crosses the equator twice a year, and each passage drives a rainy season: the March to May Long Rains (MAM) on the northward crossing and the October to December Short Rains (OND) on the southward crossing. The two seasons are not interchangeable. MAM delivers the larger share of annual rainfall in the western and central highlands and underpins the main maize harvest, whereas OND dominates the eastern and northern arid and semi-arid lands (ASAL) and is the season most strongly modulated by the El Niño–Southern Oscillation (ENSO) and the Indian Ocean Dipole (IOD). Between the two sits the long dry season, during which pastoral systems depend entirely on the pasture and water recharge delivered by the preceding rains.
+
+  Figure 3.1 places every season since 1981 for the selected county against this climatology. Bars show the county-mean seasonal total from the Climate Hazards Center InfraRed Precipitation with Station data (CHIRPS v3), the 1991–2020 WMO standard normal mean is drawn as a reference line, and four dashed horizontal rules mark the empirical tercile bounds (P33 and P67) and extreme deciles (P10 and P90) of the same 30-year baseline. A strip beneath the x-axis colours each year by the concurrent ocean driver phase (ENSO and IOD for OND; the Western-V index for MAM) so that the reader can see whether an anomalous season coincided with a known teleconnection state. The anomaly view re-expresses the bars as departures from the normal in millimetres and in percent, and the SPEI-3 option substitutes the three-month Standardized Precipitation-Evapotranspiration Index so that evaporative demand is accounted for.
+
+  The figure exists because the rainfall regime, not the annual mean, determines livelihood risk. Pastoral and marginal rainfed systems in the ASAL counties operate close to the lower tercile in most years. A season that falls at or below P33 removes the margin that herds and household food stocks rely on, and a season at or below P10 is the kind of event that triggers the National Drought Management Authority (NDMA) alarm phases and humanitarian scale-up. Expressing each season as a position within the empirical distribution of its own county and season gives county planners, the Kenya Meteorological Department (KMD) and humanitarian partners a single, comparable language for how unusual a season was.
 lead_author: African Agriculture Adaptation Atlas & KMD Science Team
 inputs:
   datasets:
   - key: africa-precipitation-monthly-seasonal
-    spatial_resolution: africa — 0.05 deg (~5.5 km, CHIRPS native)
-    temporal_span: 1981-01 to present (open-ended)
+    variables:
+    - PTOT (seasonal 3-month total, mm)
+    - SPEI-03 (three-month Standardized Precipitation-Evapotranspiration Index)
+    spatial_resolution: 0.05 deg (~5.5 km, CHIRPS v3 native) aggregated to county mean
+    temporal_span: 1981 to present (rolling 3-month seasons labelled by end year)
   served_parquets:
   - chirps_county.parquet
   - chirps_county_monthly.parquet
 mathematical_formulation:
-  approach: Non-parametric empirical quantiles (P33, P67, P10, P90) computed over
-    the 1991–2020 WMO climatological baseline (Decision D43). Preserves positive rainfall
-    skewness without Gaussian distortion.
-  baseline_period: 1991–2020 WMO standard normal
-  rationale: Applies non-parametric or standardized metrics aligned with Decision
-    D43 and D53 to avoid distributional distortion.
+  approach: |
+    **Data chain.** CHIRPS v3.0 monthly precipitation at 0.05 degree resolution is summed per pixel into the twelve rolling three-month windows (JFM to DJF) and averaged over the pixels inside each county polygon (`value_mean`; the within-county pixel standard deviation is retained as `value_sd`). For the selected county, season and variable the figure queries one value per year from 1981 onward. The climatological baseline is the subset of years 1991 to 2020 inclusive, giving N = 30 seasonal totals per county and season.
+
+    **Empirical quantile estimator.** All tercile and decile bounds are sample quantiles computed with the Hyndman and Fan (1996) Type 7 definition, the default in R (`quantile(type = 7)`), NumPy (`method = "linear"`), DuckDB (`quantile_cont`) and D3 (`d3.quantile`, used in the browser). The N baseline values are sorted ascending, X(1) <= X(2) <= ... <= X(N). For a probability p the estimator sets h = (N - 1)p + 1, takes the integer part j = floor(h) and the fractional part gamma = h - j, and interpolates linearly between the j-th and (j+1)-th order statistics. The estimator is continuous in p, uses only order statistics, and makes no assumption about the shape of the distribution. With N = 30 the four bounds used by the figure fall at h = 3.9 (P10, between the 3rd and 4th smallest years), h = 10.67 (P33), h = 20.33 (P67) and h = 27.1 (P90). Bounds are rounded to whole millimetres for display only; classification uses the unrounded values.
+
+    **Classification.** Each season is assigned one of five regime labels by comparison with the bounds: Much drier (R <= P10), Drier (P10 < R <= P33), Near normal (P33 < R < P67), Wetter (P67 <= R < P90) and Much wetter (R >= P90). The three-way tercile collapse used elsewhere in the platform (Drier / Near normal / Wetter) is the same rule with the decile bounds dropped. The anomaly view reports R - mean(1991–2020) in millimetres and as a percentage of the normal; no standardization by the standard deviation is applied to rainfall in this figure.
+
+    **SPEI-3 option.** When the user selects SPEI-3 the bars show the index value directly. SPEI is already a standardized quantity, produced upstream by fitting a log-logistic distribution to the three-month climatic water balance (precipitation minus reference evapotranspiration) and mapping it to a standard normal variate, so no further tercile computation is applied; the conventional drought categories of the index are used instead.
+  baseline_period: 1991–2020 WMO standard normal (N = 30 seasons per county and season)
+  rationale: |
+    **Why empirical quantiles rather than Gaussian bounds.** The tercile convention used by many seasonal forecasting centres, mu plus or minus 0.43 sigma, is exact only when seasonal rainfall is normally distributed, because Phi(-0.43) = 0.333. East African seasonal rainfall is not normally distributed. Rainfall is bounded below by zero and generated by a small number of convective events, so the distribution has a long right tail. Computed from the CHIRPS county series over 1991–2020, the sample skewness coefficient of OND totals has a median of 1.23 across Kenya's 47 counties (interquartile range 0.95 to 1.65), exceeds 1.0 in 33 counties and reaches 3.0 in Isiolo and Wajir; no county has negative OND skew. MAM is less skewed (median 0.82) but still positive in 45 of 48 units. Coefficients of variation reach 0.90 for OND in the northeastern counties.
+
+    **Consequences of imposing symmetry.** For a right-skewed variable the mean exceeds the median and the standard deviation is inflated by the tail, so both symmetric bounds are displaced upward relative to the true tercile cut points. The lower bound mu - 0.43 sigma sits above the empirical P33 (median displacement +4 percent of P33 for OND across counties, up to +31 percent in the most skewed counties), so more than one third of baseline years fall below it: the Gaussian rule labels a median 36.7 percent of 1991–2020 OND seasons as dry where by construction P33 labels exactly one third. The error is in the direction of over-diagnosing drought and is largest precisely in the ASAL counties where drought response is most costly. The upper bound mu + 0.43 sigma is displaced further still (median +16 percent above the empirical P67 for OND, +52 percent in Wajir), so only about 23 percent of baseline years exceed it instead of one third: the symmetric rule under-counts wet seasons and overstates the rarity of the convective deluges that drive flood and Rift Valley fever risk. At the extremes the Gaussian rule becomes physically meaningless: mu - 1.28 sigma, the parametric P10, is negative whenever the coefficient of variation exceeds 0.78, which occurs in the northeastern counties, so no observed season could ever be classified as "much drier".
+
+    **Illustration with a lognormal model.** If seasonal totals follow a lognormal law with coefficient of variation 0.5, the true tercile bounds are 0.73 mu and 1.10 mu and the true P10 is 0.49 mu, whereas the Gaussian rule gives 0.79 mu, 1.22 mu and 0.36 mu. The mismatch is a property of skewness, not of sampling noise, and does not shrink as the record lengthens. The empirical Type 7 estimator avoids it by never leaving the observed order statistics, at the cost of larger sampling variance for the decile bounds (see limitations). Because the same estimator is applied in the browser, in the DuckDB queries and in the Python build scripts, tercile labels are reproducible across the platform.
   equations:
-  - label: Formulation Equation
-    latex: T_{33} = \hat{Q}_{1991\text{--}2020}(0.333), \quad T_{67} = \hat{Q}_{1991\text{--}2020}(0.667)
-  - label: Formulation Equation
-    latex: D_{10} = \hat{Q}_{1991\text{--}2020}(0.100), \quad D_{90} = \hat{Q}_{1991\text{--}2020}(0.900)
+  - label: Hyndman and Fan Type 7 sample quantile
+    latex: |-
+      \hat{Q}(p) = (1 - \gamma)\, X_{(j)} + \gamma\, X_{(j+1)}, \qquad h = (N - 1)\,p + 1, \quad j = \lfloor h \rfloor, \quad \gamma = h - j
+    description: X(1) <= ... <= X(N) are the sorted 1991–2020 seasonal totals for one county and season (N = 30); the estimator interpolates linearly between adjacent order statistics.
+  - label: Empirical tercile bounds over the 1991–2020 normal
+    latex: |-
+      T_{33} = \hat{Q}_{1991\text{--}2020}\!\left(\tfrac{1}{3}\right), \qquad T_{67} = \hat{Q}_{1991\text{--}2020}\!\left(\tfrac{2}{3}\right)
+    description: Drier than normal is R <= T33, wetter than normal is R >= T67; by construction each tercile holds one third of the baseline years.
+  - label: Extreme decile bounds
+    latex: |-
+      D_{10} = \hat{Q}_{1991\text{--}2020}(0.10), \qquad D_{90} = \hat{Q}_{1991\text{--}2020}(0.90)
+    description: Much drier is R <= D10 and much wetter is R >= D90; with N = 30 these bounds rest on the 3rd/4th and 27th/28th order statistics.
+  - label: Five-class regime assignment
+    latex: |-
+      \text{Regime}(R) = \begin{cases} \text{Much drier} & R \le D_{10} \\ \text{Drier} & D_{10} < R \le T_{33} \\ \text{Near normal} & T_{33} < R < T_{67} \\ \text{Wetter} & T_{67} \le R < D_{90} \\ \text{Much wetter} & R \ge D_{90} \end{cases}
+    description: R is the county-mean seasonal total; the three-way tercile labels used elsewhere drop the decile splits.
+  - label: Sample skewness coefficient (Fisher-Pearson)
+    latex: |-
+      \gamma_1 = \frac{\frac{1}{N}\sum_{i=1}^{N}\left(R_i - \bar{R}\right)^3}{\left[\frac{1}{N}\sum_{i=1}^{N}\left(R_i - \bar{R}\right)^2\right]^{3/2}}
+    description: Positive values indicate a long right tail; OND county series have median gamma1 = 1.23 over 1991–2020, which is why symmetric Gaussian bounds are rejected.
+  - label: Gaussian tercile bounds (shown for contrast, not used)
+    latex: |-
+      \mu \pm 0.43\,\sigma \quad\text{since}\quad \Phi(-0.43) \approx 0.333; \qquad \mu - 0.43\sigma > T_{33} \text{ and } \mu + 0.43\sigma > T_{67} \text{ whenever } \gamma_1 > 0
+    description: Both symmetric bounds are displaced upward under positive skew, over-diagnosing dry seasons and under-counting wet ones.
+  - label: Anomaly view
+    latex: |-
+      A_y = R_y - \bar{R}_{1991\text{--}2020}, \qquad A_y^{\%} = 100\,\frac{R_y - \bar{R}_{1991\text{--}2020}}{\bar{R}_{1991\text{--}2020}}
+    description: Departures are expressed in millimetres and percent of the normal; rainfall is never divided by its standard deviation in this figure.
 assumptions_and_limitations:
-- County aggregations rely on official polygon boundaries from UN OCHA COD-AB standard.
-- Sub-seasonal temporal variations within rolling seasons are smoothed over seasonal
-  totals.
-- Data latency reflects standard publication cadences of underlying satellite and
-  administrative surveys.
+- CHIRPS blends thermal infrared cold cloud duration estimates with station observations. Station density in northern and northeastern Kenya is sparse, so county means for the arid rangelands rely more heavily on the satellite component and on the CHPclim climatology than county means in the highlands; absolute totals carry larger uncertainty there than the rank-based tercile labels do.
+- The 0.05 degree (about 5.5 km) grid is averaged to a single county value. Strong orographic gradients inside large counties (for example the Marsabit and Nyambene massifs against the surrounding lowlands) are collapsed into one number; the within-county pixel standard deviation is stored but not used in classification.
+- Seasons are fixed calendar-month windows (MAM, OND and the other ten rolling windows). Late onset or early cessation that shifts rain across a window boundary is not captured, and the seasonal total says nothing about the dry-spell structure within the season.
+- The baseline holds only 30 values per county and season. Tercile bounds estimated from 30 observations have appreciable sampling error, and the decile bounds rest on only three observations in each tail; small differences between a season and a bound should not be over-interpreted.
+- The 1991–2020 normal is treated as stationary. The observed drying of MAM since the 1980s alongside a wetting tendency in OND means that the baseline mixes regimes; tercile frequencies computed over the full 1981 to present record will not be exactly one third.
+- Seasons are labelled by the calendar year in which the window ends (DJF 2020 spans December 2019 to February 2020). Windows the record cannot cover in full are absent.
+- SPEI-3 is standardized upstream with a fitted log-logistic distribution rather than with the empirical quantiles used for rainfall, so the two variables are not category-for-category comparable.
+- County aggregations rely on official polygon boundaries from the UN OCHA Common Operational Datasets (COD-AB); historical boundary changes are not back-cast.
 controlled_terms:
 - CHIRPS v3
-- WMO Normal Baseline
+- WMO Normal
 - Empirical Quantiles
+- Hyndman-Fan Type 7
 - Positive Skewness
 - Terciles
+- SPEI-3
+- MAM
+- OND
+- COD-AB
+citations:
+- apa: 'Funk, C., Peterson, P., Landsfeld, M., Pedreros, D., Verdin, J., Shukla, S., Husak, G., Rowland, J., Harrison, L., Hoell, A., & Michaelsen, J. (2015). The climate hazards infrared precipitation with stations: A new environmental record for monitoring extremes. Scientific Data, 2, 150066.'
+  doi: 10.1038/sdata.2015.66
+- apa: 'Hyndman, R. J., & Fan, Y. (1996). Sample quantiles in statistical packages. The American Statistician, 50(4), 361–365.'
+  doi: 10.1080/00031305.1996.10473566
+- apa: 'World Meteorological Organization. (2017). WMO guidelines on the calculation of climate normals (WMO-No. 1203). Geneva: WMO.'
+  url: https://library.wmo.int/idurl/4/55797
+- apa: 'Nicholson, S. E. (2017). Climate and climatic variability of rainfall over eastern Africa. Reviews of Geophysics, 55(3), 590–635.'
+  doi: 10.1002/2016RG000544
+- apa: 'Rowell, D. P., Booth, B. B. B., Nicholson, S. E., & Good, P. (2015). Reconciling past and future rainfall trends over East Africa. Journal of Climate, 28(24), 9768–9788.'
+  doi: 10.1175/JCLI-D-15-0140.1
+- apa: 'Vicente-Serrano, S. M., Beguería, S., & López-Moreno, J. I. (2010). A multiscalar drought index sensitive to global warming: The Standardized Precipitation Evapotranspiration Index. Journal of Climate, 23(7), 1696–1718.'
+  doi: 10.1175/2009JCLI2909.1

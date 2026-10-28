@@ -46,7 +46,7 @@ Every one of the 25 figures across the platform is mapped to a specific target c
 | `fig_4_1` | **Figure 2.1** | 2 | Empirical Tercile Probability Distribu | enso-driver-indices, africa-precipitation-monthly-seasonal | `02_climate_teleconnections_and_forecasts` |
 | `fig_4_2` | **Figure 2.2** | 2 | Historical Analogue Scenario Multi-Haz | enso-driver-indices, africa-precipitation-monthly-seasonal | `02_climate_teleconnections_and_forecasts` |
 | `table_2_1` | **Table 2.1** | 2 | Two-Season Compound Agricultural & Liv | enso-driver-indices, knbs-napr... | `02_climate_teleconnections_and_forecasts` |
-| `table_2_2` | **Table 2.2** | 2 | Official KMSA Seasonal Sectoral Adviso | kmd-official-advisories | `02_climate_teleconnections_and_forecasts` |
+| `table_2_2` | **Table 2.2** | 2 | Official KMD Seasonal Sectoral Adviso | kmd-official-advisories | `02_climate_teleconnections_and_forecasts` |
 | `table_2_3` | **Table 2.3** | 2 | Official Forecast, Early Warning & Adv | enso-driver-indices, enso-hindcast-skill | `02_climate_teleconnections_and_forecasts` |
 | `fig_5_1` | **Figure 5.1** | 5.1 | Physical Teleconnection Mechanics: Pac | enso-driver-indices | `02_climate_teleconnections_and_forecasts` |
 

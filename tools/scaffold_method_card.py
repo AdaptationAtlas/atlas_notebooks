@@ -22,6 +22,23 @@ import os
 import sys
 from pathlib import Path
 
+# --- interpreter guard -------------------------------------------------------------
+# `python3` on this Mac is Homebrew's and has no PyYAML; the data stack lives in miniforge.
+# Re-exec there instead of failing with ModuleNotFoundError so `python3 <script>` in
+# AGENTS.md / the skills keeps working. CI (GitHub) installs the deps, so the guard is inert.
+def _ensure_data_stack(mods=("yaml",)):
+    import importlib.util, os, sys
+    if all(importlib.util.find_spec(m) for m in mods):
+        return
+    alt = "/Users/pstewarda/miniforge3/bin/python3"
+    if os.path.exists(alt) and os.path.realpath(sys.executable) != os.path.realpath(alt):
+        os.execv(alt, [alt, *sys.argv])
+    sys.exit(f"missing {mods}; run with a python that has them (e.g. {alt})")
+
+
+_ensure_data_stack()
+# ------------------------------------------------------------------------------------
+
 try:
     import yaml
 except ImportError:
@@ -89,7 +106,7 @@ def build_card_payload(fig, datasets_by_key):
         "mathematical_formulation": {
             "approach": fig.get("mathematical_formulation", "Empirical statistical analysis."),
             "baseline_period": "1991–2020 WMO standard normal",
-            "rationale": "Applies non-parametric or standardized metrics aligned with Decision D43 and D53 to avoid distributional distortion.",
+            "rationale": "Applies non-parametric or standardized metrics aligned with the platform conventions of empirical quantile partitioning and independent seasonal standardization to avoid distributional distortion.",
             "equations": equations_list
         },
         "assumptions_and_limitations": [
@@ -101,23 +118,29 @@ def build_card_payload(fig, datasets_by_key):
     }
     return payload
 
-def scaffold_all_cards(figures_inv, datasets_inv):
+def scaffold_all_cards(figures_inv, datasets_inv, force=False):
     CARDS_DIR.mkdir(parents=True, exist_ok=True)
     datasets_by_key = {d["key"]: d for d in datasets_inv}
     
     scaffolded_count = 0
+    skipped = 0
     for fig in figures_inv:
         fid = fig["id"]
         out_path = CARDS_DIR / f"{fid}.yml"
+        if out_path.exists() and not force:
+            # Enriched cards are hand-authored; never clobber them from the skeleton register.
+            skipped += 1
+            continue
         card_data = build_card_payload(fig, datasets_by_key)
         
         with open(out_path, "w", encoding="utf-8") as f:
             yaml.dump(card_data, f, Dumper=CleanDumper, sort_keys=False, allow_unicode=True)
         scaffolded_count += 1
         
-    print(f"[OK] Scaffolded {scaffolded_count} modular method cards in {CARDS_DIR}")
+    print(f"[OK] Scaffolded {scaffolded_count} modular method cards in {CARDS_DIR}"
+          + (f" ({skipped} existing cards left untouched; pass --force to overwrite)" if skipped else ""))
 
-def scaffold_single_card(fid, figures_inv, datasets_inv):
+def scaffold_single_card(fid, figures_inv, datasets_inv, force=False):
     CARDS_DIR.mkdir(parents=True, exist_ok=True)
     datasets_by_key = {d["key"]: d for d in datasets_inv}
     
@@ -127,6 +150,9 @@ def scaffold_single_card(fid, figures_inv, datasets_inv):
         sys.exit(1)
         
     out_path = CARDS_DIR / f"{fid}.yml"
+    if out_path.exists() and not force:
+        print(f"Error: '{out_path.name}' already exists and may be hand-enriched; pass --force to overwrite.", file=sys.stderr)
+        sys.exit(1)
     card_data = build_card_payload(target_fig, datasets_by_key)
     with open(out_path, "w", encoding="utf-8") as f:
         yaml.dump(card_data, f, Dumper=CleanDumper, sort_keys=False, allow_unicode=True)
@@ -221,6 +247,7 @@ def main():
     parser.add_argument("--figure-id", type=str, help="Scaffold a single figure method card by ID")
     parser.add_argument("--glossary-only", action="store_true", help="Scaffold only master terms.yml")
     parser.add_argument("--validate", action="store_true", help="Validate existing cards and terms.yml against schemas")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing (possibly hand-enriched) cards when scaffolding")
     
     args = parser.parse_args()
     
@@ -232,11 +259,11 @@ def main():
     terms_inv = load_json(INVENTORY_DIR / "terms_inventory.json")
     
     if args.all:
-        scaffold_all_cards(figures_inv, datasets_inv)
+        scaffold_all_cards(figures_inv, datasets_inv, force=args.force)
         scaffold_glossary(terms_inv)
         validate_cards_and_glossary()
     elif args.figure_id:
-        scaffold_single_card(args.figure_id, figures_inv, datasets_inv)
+        scaffold_single_card(args.figure_id, figures_inv, datasets_inv, force=args.force)
     elif args.glossary_only:
         scaffold_glossary(terms_inv)
     else:
