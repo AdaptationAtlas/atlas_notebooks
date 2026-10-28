@@ -14,6 +14,7 @@ Enforces consolidated rules from AGENTS.md and Decision D64:
   8. Provenance Drawer Key Resolution Completeness
   9. D60 Dynamic Semantic Span Coverage
  10. D61 Lazy Tab Query Gating & D63 Valuation Engine Beta Governance
+ 11. Methods Monograph Integrity (delegates to tools/audit_methods_monograph.py)
 """
 
 from __future__ import annotations
@@ -315,11 +316,21 @@ def main() -> int:
 
     if not glossary_path.exists():
         c11_errors.append("docs/methods/glossary/terms.yml does not exist")
+    else:
+        # Deep monograph integrity (schema, controlled terms, registry/inventory sync, glossary
+        # parity, KMSA/code/emoji leaks, bibliography, stale chapters). Runs as a subprocess
+        # because it needs PyYAML + jsonschema; the tool re-execs under miniforge when needed.
+        import subprocess
+        mm = subprocess.run([sys.executable, str(ROOT / "tools" / "audit_methods_monograph.py"), "--quiet"],
+                            capture_output=True, text=True)
+        if mm.returncode != 0:
+            detail = [ln.strip().removeprefix("[FAIL] ") for ln in mm.stdout.splitlines() if "[FAIL]" in ln]
+            c11_errors.extend(detail or [f"audit_methods_monograph.py failed: {(mm.stderr or mm.stdout).strip()[:300]}"])
 
     if c11_errors:
         failures.extend([f"[Check 11: Methods & Glossary Parity] {e}" for e in c11_errors])
     else:
-        passed_checks.append("Check 11: Living methods monograph cards & controlled glossary parity verified")
+        passed_checks.append("Check 11: Methods monograph integrity verified (card parity, schema, terms, registry sync, glossary parity, leaks, bibliography, chapter freshness)")
 
     # -------------------------------------------------------------------------
     # Report Summary

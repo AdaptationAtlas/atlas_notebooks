@@ -1,44 +1,147 @@
 id: fig_2_2
 figure_number: Figure 3.2
 section: '3'
-title: Empirical Contingency Probability Matrix
-analytical_question: What is the empirical probability of a wet, near-normal, or dry
-  season given ocean driver phase?
+title: 'Empirical Contingency Probability Matrix: Rainfall Terciles Conditioned on Ocean Driver Phase'
+analytical_question: For this county, how often has each rainy season been wetter, near normal or drier
+  than the 1991–2020 normal when a given ocean driver phase was in place, and how far does that conditional
+  frequency move away from the one-in-three climatological base rate?
 type: chart
 download_filename: driver_contingency_probabilities
 target_monograph_chapter: 03_precipitation_climatology_and_regimes
-scientific_purpose: Quantify and communicate Empirical Contingency Probability Matrix
-  across Kenyan counties to inform anticipatory action and climate adaptation planning.
+scientific_purpose: |-
+  Seasonal forecasts for Kenya are expressed as shifts in the odds of the three rainfall terciles, but county planners rarely see the historical evidence behind those shifts for their own county. Figure 3.2 supplies it. For every year in the record it places the county's seasonal rainfall in a tercile of its own 1991–2020 distribution and the season's ocean driver in a phase class, then cross-tabulates the two. The result is the empirical conditional frequency of a wetter, near-normal or drier season under each driver phase, shown as one stacked bar per phase against a dashed reference line at the one-in-three climatological base rate.
+
+  The two rainy seasons are shown side by side because they respond to different drivers. For the Short Rains (OND) the user can condition on the Pacific El Niño–Southern Oscillation, measured by the Relative Oceanic Niño Index (RONI), or on the Indian Ocean Dipole, measured by the Dipole Mode Index (DMI). For the Long Rains (MAM) the default driver is the Western-V sea surface temperature gradient in the western Pacific, with RONI as an alternative. Phases can be shown as three classes (positive, neutral, negative) or five (strong and moderate on each side of neutral), and as shares or as raw counts of years.
+
+  The figure turns a teleconnection into a plain statement a contingency planner can use, such as "in this county, seven of the last thirteen El Niño Short Rains seasons were in the wettest third". It also shows where the signal is weak. Across Kenya's 47 counties, OND seasons that coincided with El Niño fell in the wetter tercile 57 percent of the time when pooled, against 33 percent expected by chance, and at least half the time in 41 counties. The same conditioning gives no consistent shift for MAM. The Explorer surfaces both results so that county plans weight ENSO strongly for OND and treat it as uninformative for MAM.
 lead_author: African Agriculture Adaptation Atlas & KMD Science Team
 inputs:
   datasets:
   - key: africa-precipitation-monthly-seasonal
-    spatial_resolution: africa — 0.05 deg (~5.5 km, CHIRPS native)
-    temporal_span: 1981-01 to present (open-ended)
+    variables:
+    - PTOT seasonal total for OND and MAM (county mean, mm)
+    spatial_resolution: 0.05 deg (~5.5 km, CHIRPS v3 native) aggregated to county mean
+    temporal_span: 1981 to 2025
   - key: enso-driver-indices
-    spatial_resolution: global-oceans, equatorial-pacific, indian-ocean
-    temporal_span: 1950-01 to present (open-ended)
+    variables:
+    - RONI concurrent-season mean
+    - DMI monthly (HadISST, ERSST fallback)
+    - Western-V standardized MAM index
+    spatial_resolution: Equatorial Pacific, tropical Indian Ocean and western Pacific basin indices
+    temporal_span: 1950 to present; 1981 to 2025 used
   served_parquets:
-  - chirps_county_monthly.parquet
+  - enso_outlook_base.parquet
   - driver_indices.parquet
+  - enso_drivers_seasonal.parquet
 mathematical_formulation:
-  approach: Joint empirical contingency matrix linking Pacific (RONI) and Indian Ocean
-    (DMI) phases to observed rainfall tercile frequencies.
-  baseline_period: 1991–2020 WMO standard normal
-  rationale: Applies non-parametric or standardized metrics aligned with the platform conventions of empirical quantile partitioning and
-    independent seasonal standardization to avoid distributional distortion.
+  approach: |-
+    **Rainfall terciles.** Terciles are assigned offline by the outlook builder. For each county and season, the 1991–2020 seasonal totals (county-mean CHIRPS v3 PTOT) form the baseline, and a county is skipped if fewer than 20 baseline years are available. The tercile bounds are the empirical 33.3rd and 66.7th percentiles computed with linear interpolation between order statistics (NumPy's default method, equivalent to the Hyndman and Fan Type 7 estimator used elsewhere in the platform). Every year from 1981 to 2025 is then classed Drier if its total is at or below the lower bound, Wetter if it is strictly above the upper bound, and Near normal otherwise. Only the tercile bounds are used here; the decile bounds of Figure 3.1 are not.
+
+    **Driver phase.** For each season the selected driver is reduced to one value per year and standardized against its own 1991–2020 mean and sample standard deviation. For ENSO the value is the CPC RONI averaged over the concurrent season. For the IOD and the Western-V index the value is the mean of the available monthly values over October to December or March to May respectively (DMI from HadISST, falling back month by month to ERSST). The standardized value z is binned with symmetric thresholds: in three-class mode, positive phase if z ≥ +0.5, negative phase if z ≤ −0.5, and neutral otherwise; in five-class mode, strong positive if z ≥ +1.5, moderate positive if +0.5 ≤ z < +1.5, neutral if −0.5 < z < +0.5, moderate negative if −1.5 < z ≤ −0.5, and strong negative if z ≤ −1.5. Phase labels are El Niño and La Niña for RONI, positive and negative IOD for DMI, and high and low Western-V.
+
+    **Contingency matrix.** For the selected county and the years in the chosen range that have both a tercile and a driver value, the matrix counts years n_ij in driver class i and tercile j. Each row is normalised by its total to give the conditional frequency of each tercile within that phase, and the bars are drawn as these row shares (or as raw counts). Rows with fewer than five years are flagged in amber as small samples. No significance test or confidence interval is applied; the only reference is the 33.3 percent climatological base rate.
+
+    **Insight summary.** A text panel pools all positive-phase classes, reports the most frequent tercile and its share, and gives the mean and standard deviation of the seasonal rainfall anomaly in percent of the 1991–2020 mean for those years.
+  baseline_period: Tercile bounds and driver standardization from the 1991–2020 WMO standard normal; matrix
+    counts over the user-selected range (default 1981 to 2025)
+  rationale: |-
+    **Why a contingency table rather than a correlation.** East African rainfall responds to ocean forcing asymmetrically. In OND, El Niño years shift the distribution strongly toward wet outcomes, while La Niña years produce a weaker and less consistent dry shift. A Pearson correlation between a driver index and seasonal rainfall compresses this into one number that is dominated by a few extreme years, such as 1997 and 2019. A contingency table keeps the asymmetry visible: each phase gets its own conditional distribution, and each cell is a count of real seasons that a planner can verify against memory.
+
+    **Why terciles of each county's own distribution.** Seasonal rainfall in Kenya is strongly positively skewed and its level varies by an order of magnitude between counties, so a common millimetre threshold would be meaningless and a Gaussian tercile rule would misclassify dry seasons. Empirical terciles of each county's own 1991–2020 record make every county's categories equiprobable by construction, so a conditional frequency above one third is directly interpretable as a shift in the odds.
+
+    **Why standardized driver thresholds.** Standardizing each driver against its own 1991–2020 distribution puts RONI, DMI and Western-V on a common scale, so the same ±0.5 and ±1.5 standard deviation thresholds give comparable phase frequencies across drivers and seasons. The threshold is applied to the standardized value rather than to the raw index, so it differs from the conventional raw thresholds (0.5 °C for RONI, 0.4 °C for DMI) used for phase labels elsewhere in the Explorer. Because the 1991–2020 standard deviation of OND RONI is about 1.12, the OND El Niño class here requires roughly 0.56 °C, close to the conventional rule; for MAM the standard deviation is about 0.64, so a MAM El Niño class begins near 0.32 °C.
+
+    **What the data show.** Pooled over all 47 counties and 1981 to 2025, OND seasons in the El Niño class (13 years) were Wetter 57 percent, Near normal 25 percent and Drier 18 percent of the time; at the county level the share Wetter ranges from 31 to 69 percent, with a median of 54 percent, and reaches at least one half in 41 counties. OND La Niña seasons (18 years) were Drier 39 percent of the time, and only 10 counties reach a one-half Drier share, which confirms the asymmetry. For MAM, El Niño seasons were Wetter only 30 percent of the time and La Niña seasons Drier 37 percent, with almost no county above one half in either case: the Long Rains carry no consistent ENSO signal, in agreement with the hindcast skill reported in Table 2.3.
   equations:
-  - label: Formulation Equation
-    latex: P(T_k \mid \text{Phase}_j) = \frac{N(T_k \cap \text{Phase}_j)}{N(\text{Phase}_j)}
+  - label: Empirical tercile bounds and class assignment
+    latex: t_1 = \hat{Q}_{1991\text{--}2020}\!\left(\tfrac{1}{3}\right),\quad t_2 = \hat{Q}_{1991\text{--}2020}\!\left(\tfrac{2}{3}\right),
+      \qquad T_y = \begin{cases} \text{Drier} & R_y \le t_1 \\ \text{Wetter} & R_y > t_2 \\ \text{Near
+      normal} & \text{otherwise} \end{cases}
+    description: Bounds use linear interpolation between order statistics of the county’s 1991–2020 seasonal
+      totals; counties with fewer than 20 baseline years are excluded.
+  - label: Standardized driver value
+    latex: z_y = \frac{x_y - \bar{x}_{1991\text{--}2020}}{s_{1991\text{--}2020}}, \qquad x_y = \begin{cases}
+      \overline{\text{RONI}}_{\text{season},y} & \text{ENSO} \\ \frac{1}{|M_y|}\sum_{m \in M_y} \text{DMI}_{m,y}
+      & \text{IOD (OND)} \\ \frac{1}{|M_y|}\sum_{m \in M_y} \text{WV}_{m,y} & \text{Western-V (MAM)} \end{cases}
+    description: s is the sample standard deviation (N − 1); M_y is the set of available months in the
+      season, so a season with missing months is averaged over the months present.
+  - label: Three-class and five-class phase assignment
+    latex: \Phi_3(z) = \begin{cases} + & z \ge 0.5 \\ - & z \le -0.5 \\ 0 & \text{otherwise} \end{cases},
+      \qquad \Phi_5(z) = \begin{cases} \text{strong}+ & z \ge 1.5 \\ \text{moderate}+ & 0.5 \le z < 1.5
+      \\ 0 & -0.5 < z < 0.5 \\ \text{moderate}- & -1.5 < z \le -0.5 \\ \text{strong}- & z \le -1.5 \end{cases}
+    description: Thresholds are in standard deviation units of the 1991–2020 driver distribution, not
+      in raw index units.
+  - label: Row-normalised conditional tercile frequency
+    latex: '\hat{P}(T = j \mid \Phi = i) = \frac{n_{ij}}{n_{i\cdot}}, \qquad n_{ij} = \#\{y \in [y_0,
+      y_1] : \Phi(z_y) = i,\ T_y = j\}, \qquad \text{flag if } n_{i\cdot} < 5'
+    description: Each bar is one driver class; its segments sum to one. The dashed reference is the climatological
+      base rate of 1/3.
+  - label: Shift from the climatological base rate (interpretation)
+    latex: \Delta_{ij} = \hat{P}(T = j \mid \Phi = i) - \tfrac{1}{3}
+    description: Not displayed numerically; read as the distance of each bar segment from the dashed line.
+      With n_i. years the sampling standard error of a share near 1/3 is about sqrt(2/(9 n_i.)), roughly
+      0.13 for 13 years.
+  - label: Seasonal rainfall anomaly (insight panel)
+    latex: A^{\%}_y = 100\,\frac{R_y - \bar{R}_{1991\text{--}2020}}{\bar{R}_{1991\text{--}2020}}
+    description: Reported as mean and standard deviation over the pooled positive-phase years.
 assumptions_and_limitations:
-- County aggregations rely on official polygon boundaries from UN OCHA COD-AB standard.
-- Sub-seasonal temporal variations within rolling seasons are smoothed over seasonal
-  totals.
-- Data latency reflects standard publication cadences of underlying satellite and
-  administrative surveys.
+- Sample sizes are small. Over 1981 to 2025 there are only 12 to 19 seasons in each three-class phase
+  per season, and as few as two to four in the strong classes of five-class mode. A single season moves
+  a share by six to eight percentage points, and the sampling standard error of a share near one third
+  is about 13 percentage points for 13 years. No significance test or confidence interval is shown, so
+  modest departures from the dashed line should not be read as a signal.
+- Counts are pooled over the whole selected range, including the 15 years outside the 1991–2020 baseline.
+  Trends in rainfall or in driver behaviour across 1981 to 2025, including the drying of the Long Rains
+  and the warming of the Indian Ocean, are not removed.
+- The driver phase uses the concurrent season. This describes the historical association between rainfall
+  and the ocean state during the season, not predictability from information available before the season
+  starts; forecast skill is assessed separately in Table 2.3.
+- Phase thresholds are applied to standardized values, so the effective raw threshold depends on the 1991–2020
+  variability of each index and season (about 0.56 °C for OND RONI and 0.32 °C for MAM RONI). Phase classes
+  here therefore differ slightly from the raw-threshold phase labels used in other figures.
+- Seasonal driver means for the IOD and Western-V are taken over whichever months are available, with
+  no completeness check, so a season with a missing month is represented by fewer than three months.
+- Tercile boundaries treat a total exactly equal to the upper bound as Near normal, whereas Figure 3.1
+  classes such a total as Wetter. The difference affects at most a single boundary year per county.
+- ENSO, the IOD and the Western-V gradient are not independent; positive IOD events frequently co-occur
+  with El Niño. The figure conditions on one driver at a time and cannot separate their contributions.
+- County rainfall is a county-mean CHIRPS v3 value; uncertainty is larger in the sparsely gauged northern
+  and eastern counties.
+- County aggregations rely on official polygon boundaries from the UN OCHA Common Operational Datasets
+  (COD-AB).
 controlled_terms:
 - Contingency Matrix
+- Conditional Probability
 - Joint Ocean Phase
 - Terciles
+- Empirical Quantiles
 - RONI
 - DMI
+- Western-V / WV
+- WMO Normal
+- CHIRPS v3
+- OND
+- MAM
+citations:
+- apa: Nicholson, S. E. (2017). Climate and climatic variability of rainfall over eastern Africa. Reviews
+    of Geophysics, 55(3), 590–635.
+  doi: 10.1002/2016RG000544
+- apa: Saji, N. H., Goswami, B. N., Vinayachandran, P. N., & Yamagata, T. (1999). A dipole mode in the
+    tropical Indian Ocean. Nature, 401(6751), 360–363.
+  doi: 10.1038/43854
+- apa: van Oldenborgh, G. J., Hendon, H., Stockdale, T., L'Heureux, M., Coughlan de Perez, E., Singh,
+    R., & van Aalst, M. (2021). Defining El Niño indices in a warming climate. Environmental Research
+    Letters, 16(4), 044003.
+  doi: 10.1088/1748-9326/abe9ed
+- apa: Funk, C., Harrison, L., Shukla, S., Pomposi, C., Galu, G., Korecha, D., Husak, G., Magadzire, T.,
+    Davenport, F., Hoell, A., Michaelsen, J., Verdin, J., & Hoerling, M. (2018). Examining the role of
+    unusually warm Indo-Pacific sea-surface temperatures in recent African droughts. Quarterly Journal
+    of the Royal Meteorological Society, 144(S1), 360–383.
+  doi: 10.1002/qj.3266
+- apa: Hyndman, R. J., & Fan, Y. (1996). Sample quantiles in statistical packages. The American Statistician,
+    50(4), 361–365.
+  doi: 10.1080/00031305.1996.10473566
+- apa: 'Funk, C., Peterson, P., Landsfeld, M., Pedreros, D., Verdin, J., Shukla, S., Husak, G., Rowland,
+    J., Harrison, L., Hoell, A., & Michaelsen, J. (2015). The climate hazards infrared precipitation with
+    stations: A new environmental record for monitoring extremes. Scientific Data, 2, 150066.'
+  doi: 10.1038/sdata.2015.66
