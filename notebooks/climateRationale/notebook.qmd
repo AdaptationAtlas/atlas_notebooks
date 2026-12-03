@@ -3192,32 +3192,20 @@ mainGaul = {
   return map;
 }
 
-// Per-key DuckDBClient factory. generateDB() creates one DuckDBClient
-// with a CREATE VIEW for every entry passed in; passing a single-entry
-// array gives that parquet its own dedicated client (and its own
-// connection — DuckDB-WASM serialises queries within a connection, so
-// per-plot clients let Key Facts queries fire in parallel instead of
-// queueing behind the slow exposure scan).
-singleDB = (key) => {
-  const entry = data_obj.find((d) => d.key === key);
-  if (!entry) return null;
-  return generateDB([{ ...entry, s3_path: patchWindowsCache(entry.s3_path) }]);
-};
+// One DuckDB client holding a view per key. Queries on one client run one at a
+// time, so the slow remote scans each get their own.
+dbFor = (...keys) =>
+  generateDB(
+    data_obj
+      .filter((d) => keys.includes(d.key))
+      .map((d) => ({ ...d, s3_path: patchWindowsCache(d.s3_path) })),
+  );
 
-// One client per parquet so the queries don't serialise behind each
-// other on a single DuckDB-WASM connection. Before this split, every
-// first-paint query queued behind crop-livestock_all (the exposure
-// parquet, ~85 s to drain on cold start due to absent row-group stats
-// — same upstream issue as futureProjections per
-// dispatches/2026-05-27_parquet-pushdown-pipeline-ask.md). Recent
-// Changes + Production Trends were similarly stuck behind the climate
-// timeseries fetch.
-dbPov              = singleDB("poverty");
-dbGdp              = singleDB("a0_gdp");
-dbLanduse          = singleDB("a0_landuse");
-dbExposure         = singleDB("exposure");
-dbRecentChanges    = singleDB("historic_climate_timeseries");
-dbProductionTrends = singleDB("production_timeseries");
+// The three Key Facts files are under 0.1 MB each, so they share a client.
+dbKeyFacts         = dbFor("poverty", "a0_gdp", "a0_landuse");
+dbExposure         = dbFor("exposure");
+dbRecentChanges    = dbFor("historic_climate_timeseries");
+dbProductionTrends = dbFor("production_timeseries");
 
 // Dedicated client for the lifted Recent Changes observational query
 // (adm0_obs / adm1_obs / monthly variants). These cells use
@@ -3318,7 +3306,7 @@ dbFutureHive = {
 ```{ojs}
 gdp_plotData = {
   const bind = createSqlBindings();
-  const resp = await dbGdp.query(`
+  const resp = await dbKeyFacts.query(`
     SELECT iso3,
       sector,
       year,
@@ -3340,7 +3328,7 @@ gdp_plotData = {
 
 landuse_plotData = {
   const bind = createSqlBindings();
-  const resp = await dbLanduse.query(`
+  const resp = await dbKeyFacts.query(`
     SELECT iso3,
       sub_group,
       "group",
@@ -3362,7 +3350,7 @@ landuse_plotData = {
 ```{ojs}
 pov_plotData = {
   const bind = createSqlBindings();
-  const resp = await dbPov.query(`
+  const resp = await dbKeyFacts.query(`
     SELECT
       p.iso3,
       p.admin0_name,
