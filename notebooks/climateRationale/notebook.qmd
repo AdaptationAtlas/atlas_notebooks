@@ -887,53 +887,52 @@ observed_obs_raw = {
   const useAdm1 = admin1Names.length > 0;
   const variable = climateVarSelect.id;
   const season = seasonSelect.season;
-  const safeName = obsAdmin0Name.replace(/'/g, "''");
 
-  // SQL builders. fetchOne issues a single query against either the
-  // adm0 or adm1 parquet and returns rows with a literal adminName
-  // column already filled in.
-  const buildQuery = (level) => {
+  // One query against the adm0 or adm1 parquet. adminSelect and admin1Filter
+  // are functions so their parameters bind in the order the SQL reads them.
+  // gaul and mo are numbers from our own lookups, so they stay inline.
+  const buildQuery = (level, bind) => {
     const baseURL    = level === "adm1" ? monthlyAdm1URL : monthlyAdm0URL;
     const periodsURL = level === "adm1" ? periodsAdm1URL : periodsAdm0URL;
-    const adminSelect = level === "adm1"
+    const adminSelect = () => level === "adm1"
       ? "admin1_name AS adminName"
-      : `'${safeName}' AS adminName`;
-    const admin1Filter = level === "adm1"
-      ? `AND admin1_name IN (${admin1Names.map((n) => `'${n.replace(/'/g, "''")}'`).join(", ")})`
+      : `CAST(${bind.value(obsAdmin0Name)} AS VARCHAR) AS adminName`;
+    const admin1Filter = () => level === "adm1"
+      ? `AND admin1_name IN (${bind.list(admin1Names)})`
       : "";
     if (isSPEI_obs) {
       const mo = seasonLastMonth[season];
       return `
-        SELECT ${adminSelect}, year, month, value_mean
+        SELECT ${adminSelect()}, year, month, value_mean
         FROM read_parquet('${baseURL}')
-        WHERE iso3 = '${obsAdmin0Iso3}'
+        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
           AND gaul0_code = ${gaul}
-          ${admin1Filter}
-          AND variable = '${variable}'
+          ${admin1Filter()}
+          AND variable = ${bind.value(variable)}
           AND month = ${mo}
           AND value_mean IS NOT NULL AND isfinite(value_mean)
         ORDER BY adminName, year
       `;
     } else if (viewType_obs === "monthly") {
       return `
-        SELECT ${adminSelect}, year, month, value_mean
+        SELECT ${adminSelect()}, year, month, value_mean
         FROM read_parquet('${baseURL}')
-        WHERE iso3 = '${obsAdmin0Iso3}'
+        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
           AND gaul0_code = ${gaul}
-          ${admin1Filter}
-          AND variable = '${variable}'
+          ${admin1Filter()}
+          AND variable = ${bind.value(variable)}
           AND value_mean IS NOT NULL AND isfinite(value_mean)
         ORDER BY adminName, year, month
       `;
     } else {
       return `
-        SELECT ${adminSelect}, year, value_mean
+        SELECT ${adminSelect()}, year, value_mean
         FROM read_parquet('${periodsURL}')
-        WHERE iso3 = '${obsAdmin0Iso3}'
+        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
           AND gaul0_code = ${gaul}
-          ${admin1Filter}
-          AND variable = '${variable}'
-          AND period = '${season}'
+          ${admin1Filter()}
+          AND variable = ${bind.value(variable)}
+          AND period = ${bind.value(season)}
           AND value_mean IS NOT NULL AND isfinite(value_mean)
         ORDER BY adminName, year
       `;
@@ -942,7 +941,11 @@ observed_obs_raw = {
 
   // Primary query — adm1 when 1+ admin1s selected, else national.
   const t0 = performance.now();
-  const rows = Array.from(await dbObservational.query(buildQuery(useAdm1 ? "adm1" : "adm0")));
+  const run = (level) => {
+    const bind = createSqlBindings();
+    return dbObservational.query(buildQuery(level, bind), bind.params);
+  };
+  const rows = Array.from(await run(useAdm1 ? "adm1" : "adm0"));
   let nQueries = 1;
 
   // National-overlay query (issue #1 Pete's 2026-05-21 review). When
@@ -951,7 +954,7 @@ observed_obs_raw = {
   // append it as one extra facet labelled with the country name.
   // (When admin1Names is empty, the primary query is already national.)
   if (useAdm1 && includeAdmin0) {
-    const nationalRows = Array.from(await dbObservational.query(buildQuery("adm0")));
+    const nationalRows = Array.from(await run("adm0"));
     rows.push(...nationalRows);
     nQueries++;
   }
@@ -3129,12 +3132,23 @@ import { generateDB, wrapTickLabel } from "/notebooks/climateRationale/climate_r
 ```
 
 ```{ojs}
-// create where clause that handles null cases
-sqlWhereNull = ({ value, field } = {}) => {
-  return value === null ? `and ${field} is null` : `and ${field} = '${value}'`;
-};
+// SQL fragments for createSqlBindings(). Call them inside the query template, in
+// the order they appear, so the parameters line up with their placeholders.
 
-sqlList = (values = []) => `('${values.join("', '")}')`;
+// `=` for one value: DuckDB-WASM pruned row groups poorly on a one-value IN list.
+sqlIn = (bind, field, values) =>
+  values.length === 1
+    ? `${field} = ${bind.value(values[0])}`
+    : `${field} IN (${bind.list(values)})`;
+
+// The selected regions plus the country's own row (NULL admin1_name).
+sqlAdmin1 = (bind, names) =>
+  names.length
+    ? `(admin1_name IN (${bind.list(names)}) OR admin1_name IS NULL)`
+    : "admin1_name IS NULL";
+
+sqlSeason = (bind, season) =>
+  season === null ? "season IS NULL" : `season = ${bind.value(season)}`;
 
 withAdminName = (rows = []) =>
   rows.map((row) => ({
@@ -3711,8 +3725,7 @@ productionTrends_data = {
 
 ```{ojs}
 recentChanges_data = {
-  const _season = seasonSelect.season;
-
+  const bind = createSqlBindings();
   const resp = await dbRecentChanges.query(`
     SELECT
       iso3,
@@ -3727,13 +3740,10 @@ recentChanges_data = {
       sd_anomaly
       FROM historic_climate_timeseries
       WHERE 1=1
-      AND ${admin0Iso3.length === 1 ? `iso3 = '${admin0Iso3[0]}'` : `iso3 in ${sqlList(admin0Iso3)}`}
-      AND (
-       admin1_name in ${sqlList(admin1Names)}
-       OR admin1_name IS NULL
-      )
-      ${sqlWhereNull({ field: "season", value: _season })}
-  `);
+      AND ${sqlIn(bind, "iso3", admin0Iso3)}
+      AND ${sqlAdmin1(bind, admin1Names)}
+      AND ${sqlSeason(bind, seasonSelect.season)}
+  `, bind.params);
   return withAdminName(resp);
 }
 
@@ -3757,8 +3767,6 @@ futureProjections_dataAll = {
   // empty/loading state until visibility flips).
   if (!futureProjectionsVisible) return [];
 
-  const _season = seasonSelect.season;
-
   // Hazards we actually need: the user-selected one (for the main chart
   // + table + downloads) plus HSH-max (temperature paragraph) and PTOT
   // (precipitation paragraph) which the Quick Insights builder at
@@ -3766,30 +3774,8 @@ futureProjections_dataAll = {
   // Deduped because the selected hazard is often HSH-max or PTOT.
   const requiredHazards = [...new Set([climateVarSelectFuture.id, "HSH-max", "PTOT"])];
 
-  // When no admin1 is selected we only want the country aggregate
-  // (admin1_name IS NULL). The OR-IS-NULL form with an empty IN list
-  // (`admin1_name in ('')`) still forces DuckDB to evaluate the IN
-  // arm against candidate row groups — wasted work, no matches.
-  // Single-arm IS NULL is faster and lets the row-group skip fire on
-  // the admin1_name stats if they exist.
-  const admin1Predicate = admin1Names.length > 0
-    ? `AND (admin1_name in ${sqlList(admin1Names)} OR admin1_name IS NULL)`
-    : `AND admin1_name IS NULL`;
-
-  // Test 2 (2026-05-26): IN-with-single-value seems to defeat parquet
-  // row-group pruning in DuckDB-WASM. Use `=` for single-value cases
-  // to give the optimizer a fighting chance.
-  const iso3Predicate = admin0Iso3.length === 1
-    ? `AND iso3 = '${admin0Iso3[0]}'`
-    : `AND iso3 in ${sqlList(admin0Iso3)}`;
-  const scenarioList = futureScenarioSelect.map((d) => d.toLowerCase());
-  const scenarioPredicate = scenarioList.length === 1
-    ? `AND scenario = '${scenarioList[0]}'`
-    : `AND scenario in ${sqlList(scenarioList)}`;
-  const hazardPredicate = requiredHazards.length === 1
-    ? `AND hazard = '${requiredHazards[0]}'`
-    : `AND hazard in ${sqlList(requiredHazards)}`;
-
+  const scenarios = futureScenarioSelect.map((d) => d.toLowerCase());
+  const bind = createSqlBindings();
   const resp = await dbFutureHive.query(`
   SELECT
     iso3,
@@ -3814,13 +3800,12 @@ futureProjections_dataAll = {
     q83_anomaly,
     n_models
   FROM futureProjections
-    where 1=1
-    ${iso3Predicate}
-    ${admin1Predicate}
-    ${sqlWhereNull({ field: "season", value: _season })}
-    ${scenarioPredicate}
-    ${hazardPredicate}
-  `);
+    WHERE ${sqlIn(bind, "iso3", admin0Iso3)}
+    AND ${sqlAdmin1(bind, admin1Names)}
+    AND ${sqlSeason(bind, seasonSelect.season)}
+    AND ${sqlIn(bind, "scenario", scenarios)}
+    AND ${sqlIn(bind, "hazard", requiredHazards)}
+  `, bind.params);
 
   // admin0_name is dropped from the SELECT (one fewer column-chunk
   // fetch per cold query). Reattach from the iso3 lookup before
@@ -3981,10 +3966,6 @@ hazardExposure_dataAll = {
   // it off-screen is the highest-leverage section-gate.
   if (!hazardExposureVisible) return [];
 
-  const admin1Predicate = admin1Names.length > 0
-    ? `AND (admin1_name in ${sqlList(admin1Names)} OR admin1_name IS NULL)`
-    : `AND admin1_name IS NULL`;
-
   // Advanced-controls: swap the hazard_vars composite set based on
   // the threshold-definition toggle. `generic` is the chart default
   // (uniform per-day-count thresholds for all crops + livestock);
@@ -3995,6 +3976,8 @@ hazardExposure_dataAll = {
     ? ['PTOT-L+NTxS+PTOT-G', 'PTOT-L+THI-max+PTOT-G']
     : ['NDWS+NTx35+NDWL0', 'NDWS+THI-max+NDWL0'];
 
+  const scenarios = ["historic", ...futureScenarioSelect.map((d) => d.toLowerCase())];
+  const bind = createSqlBindings();
   const resp = await dbHazardExposure.query(`
   SELECT
     iso3,
@@ -4008,15 +3991,15 @@ hazardExposure_dataAll = {
     FROM read_parquet('${hazardExposureURL}')
     where 1=1
     AND admin2_name IS NULL
-    AND hazard_vars in ${sqlList(_hazardVars)}
-    AND severity = '${hazardSeverity}'
+    AND hazard_vars IN (${bind.list(_hazardVars)})
+    AND severity = ${bind.value(hazardSeverity)}
     AND exposure_unit = 'nominal-usd-2021'
     AND crop != 'generic-crop'
-    AND iso3 in ${sqlList(admin0Iso3)}
-    ${admin1Predicate}
+    AND ${sqlIn(bind, "iso3", admin0Iso3)}
+    AND ${sqlAdmin1(bind, admin1Names)}
     AND timeframe in ('1995-2014', '2021-2040', '2041-2060', '2061-2080', '2081-2100')
-    AND scenario in ${sqlList(['historic', ...futureScenarioSelect.map((d) => d.toLowerCase())])}
-  `);
+    AND ${sqlIn(bind, "scenario", scenarios)}
+  `, bind.params);
 
   return withAdminName(resp)
 }
