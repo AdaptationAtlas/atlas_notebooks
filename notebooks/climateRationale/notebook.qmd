@@ -3226,23 +3226,13 @@ dbProductionTrends = singleDB("production_timeseries");
 // behind dbRecentChanges' historic_climate_timeseries scan.
 dbObservational = DuckDBClient.of();
 
-dbHazardExposure = {
-  // Path B-2: gate the hazard_exposure parquet registration on the
-  // section's visibility. The hazard_exposure parquet is the largest
-  // single file in the notebook (~60 M rows); its footer + initial
-  // column-chunks accounted for ~6 fetches on initial paint before
-  // this gate. The sole consumer (hazardExposure_dataAll) already
-  // returns [] while !hazardExposureVisible, so the sentinel is
-  // belt-and-braces.
-  //
-  // CR-091: three severity-tier parquets are now on S3. Pick the path
-  // matching the current hazardSeverity from s3_paths; fall back to
-  // the legacy s3_path field for forward-compatibility.
-  if (!hazardExposureVisible) return { query: async () => [] };
-  const _item = data_obj.find((d) => d.key === "hazard_exposure");
-  const _path = (_item.s3_paths?.[hazardSeverity]) ?? _item.s3_path;
-  const _cleaned = [{ ..._item, s3_path: patchWindowsCache(_path) }];
-  return await generateDB(_cleaned);
+// One client for the life of the page, created when the section scrolls into view.
+dbHazardExposure = hazardExposureVisible ? DuckDBClient.of() : null;
+
+// One parquet per severity tier; the query reads it by URL, so no view to rebuild.
+hazardExposureURL = {
+  const item = data_obj.find((d) => d.key === "hazard_exposure");
+  return patchWindowsCache(item.s3_paths?.[hazardSeverity] ?? item.s3_path);
 }
 ```
 
@@ -4027,7 +4017,7 @@ hazardExposure_dataAll = {
     timeframe,
     scenario,
     value
-    FROM hazard_exposure
+    FROM read_parquet('${hazardExposureURL}')
     where 1=1
     AND admin2_name IS NULL
     AND hazard_vars in ${sqlList(_hazardVars)}
