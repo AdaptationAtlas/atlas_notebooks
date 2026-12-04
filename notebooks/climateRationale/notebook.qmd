@@ -577,18 +577,11 @@ Inputs.bind(
 ```
 
 ```{ojs}
-// On by default: absolute values hide year-to-year variation. SPEI ignores it (already a z-score).
-viewof anomaly_obs = {
-  // An anomaly toggle means nothing for SPEI, so hide the whole cell wrapper and let the grid reflow.
-  const isSPEI = (climateVarSelect.id || "").startsWith("SPEI");
-  const toggle = Inputs.toggle({ label: `Show as anomaly (vs ${baselinePeriod_obs})`, value: true });
-  // setTimeout, not queueMicrotask: Observable inserts the toggle after the current task.
-  setTimeout(() => {
-    const cell = toggle.closest('.cell');
-    if (cell) cell.style.display = isSPEI ? 'none' : '';
-  }, 0);
-  return toggle;
-}
+// On by default: absolute values hide year-to-year variation. Hidden for SPEI, already a z-score.
+viewof anomaly_obs = hideCellWhen(
+  Inputs.toggle({ label: `Show as anomaly (vs ${baselinePeriod_obs})`, value: true }),
+  isSPEI_obs,
+);
 ```
 
 :::
@@ -598,18 +591,13 @@ viewof anomaly_obs = {
 ```{ojs}
 // WMO's 1991-2020 normal is the default; 1995-2014 matches the future projections' baseline.
 // Hidden for SPEI, which carries its own reference window.
-viewof baselinePeriod_obs = {
-  const isSPEI = (climateVarSelect.id || "").startsWith("SPEI");
-  const select = Inputs.select(["1991-2020", "1995-2014"], {
+viewof baselinePeriod_obs = hideCellWhen(
+  Inputs.select(["1991-2020", "1995-2014"], {
     label: "Baseline period (anomalies)",
     value: "1991-2020",
-  });
-  setTimeout(() => {
-    const cell = select.closest('.cell');
-    if (cell) cell.style.display = isSPEI ? 'none' : '';
-  }, 0);
-  return select;
-}
+  }),
+  isSPEI_obs,
+);
 ```
 
 ```{ojs}
@@ -625,9 +613,7 @@ baselineYears_obs = {
 // Only meaningful for the annual season; a 3-month season already fixes the months.
 // Disabled for SPEI too, which is pinned to one month per year.
 viewof monthly_obs = {
-  const isSPEI = (climateVarSelect.id || "").startsWith("SPEI");
-  const season = seasonSelect.season;
-  const enabled = season === "annual" && !isSPEI;
+  const enabled = seasonSelect.season === "annual" && !isSPEI_obs;
   const toggle = Inputs.toggle({
     label: enabled
       ? "Show monthly resolution (within annual)"
@@ -635,25 +621,15 @@ viewof monthly_obs = {
     value: false,
     disabled: !enabled,
   });
-  // Hide the whole cell wrapper for SPEI so the grid reflows.
-  // setTimeout, not queueMicrotask: Observable inserts the toggle after the current task.
-  setTimeout(() => {
-    const cell = toggle.closest('.cell');
-    if (cell) cell.style.display = isSPEI ? 'none' : '';
-  }, 0);
-  return toggle;
+  return hideCellWhen(toggle, isSPEI_obs);
 }
 ```
 
 ```{ojs}
 //| output: false
 // "monthly" only when the checkbox is on and allowed; otherwise "periods".
-viewType_obs = {
-  const isSPEI = (climateVarSelect.id || "").startsWith("SPEI");
-  const season = seasonSelect.season;
-  const enabled = season === "annual" && !isSPEI;
-  return enabled && monthly_obs ? "monthly" : "periods";
-}
+viewType_obs =
+  seasonSelect.season === "annual" && !isSPEI_obs && monthly_obs ? "monthly" : "periods";
 ```
 
 ```{ojs}
@@ -661,8 +637,7 @@ viewType_obs = {
 // line + stripes and table.
 viewof plotType_obs = {
   const id = climateVarSelect.id || "";
-  const isSPEI = id.startsWith("SPEI");
-  const options = isSPEI
+  const options = isSPEI_obs
     ? ["bars", "table"]
     : ["line", "bars", "stripes", "line+stripes", "table"];
   const labels = {
@@ -674,7 +649,7 @@ viewof plotType_obs = {
   };
   return Inputs.select(options, {
     label: "Plot type",
-    value: isSPEI ? "bars" : "line",
+    value: isSPEI_obs ? "bars" : "line",
     format: (k) => labels[k],
   });
 }
@@ -688,16 +663,11 @@ viewof showTrend_obs = Inputs.toggle({ label: "Show trend layer (Mann-Kendall + 
 ```{ojs}
 // Heuristic uncertainty band, off by default so it isn't read as a statistical CI.
 // See observationalUncertainty.ojs for the per-variable values.
-viewof showObsUncertainty_obs = {
-  // Hidden for SPEI: the band reflects source-dataset spread, which is not SPEI's main uncertainty.
-  const isSPEI = (climateVarSelect.id || "").startsWith("SPEI");
-  const toggle = Inputs.toggle({ label: "Show observational uncertainty band (indicative)", value: false });
-  setTimeout(() => {
-    const cell = toggle.closest('.cell');
-    if (cell) cell.style.display = isSPEI ? 'none' : '';
-  }, 0);
-  return toggle;
-}
+// Hidden for SPEI: the band reflects source-dataset spread, which is not SPEI's main uncertainty.
+viewof showObsUncertainty_obs = hideCellWhen(
+  Inputs.toggle({ label: "Show observational uncertainty band (indicative)", value: false }),
+  isSPEI_obs,
+);
 ```
 
 :::
@@ -732,6 +702,16 @@ obsHazards = hazards_obj.filter((h) => obsVarCodes.includes(h.id));
 
 // SPEI needs different handling throughout this section.
 isSPEI_obs = (climateVarSelect.id || "").startsWith("SPEI");
+
+// Hide a control's whole cell so the grid reflows. Deferred, because Observable only puts
+// the control in the page after its cell returns.
+hideCellWhen = (control, hidden) => {
+  setTimeout(() => {
+    const cell = control.closest(".cell");
+    if (cell) cell.style.display = hidden ? "none" : "";
+  }, 0);
+  return control;
+};
 useAnomaly_obs = anomaly_obs && !isSPEI_obs;
 
 // SPEI is sampled once a year, at the season's last month.
@@ -1668,7 +1648,7 @@ cogURL_for_obs = ({ variable, season, clim = "1991-2020", stat = "mean" }) => {
 ```{ojs}
 //| output: false
 // The 1991-2020 SPEI mean is ~0 by construction, so map its standard deviation instead.
-mapStat_obs = (climateVarSelect.id || "").startsWith("SPEI") ? "sd" : "mean";
+mapStat_obs = isSPEI_obs ? "sd" : "mean";
 ```
 
 ```{ojs}
