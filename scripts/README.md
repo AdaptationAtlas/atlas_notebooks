@@ -23,3 +23,15 @@ Repository automation scripts are organized by purpose.
 - `scripts/assets/cropToWebP.ts`
   - Purpose: crop and convert images to WebP for notebook hero assets.
   - Run: `quarto run scripts/assets/cropToWebP.ts <inputPath> <outputPath>`
+
+## Tests
+
+- `scripts/tests/checkObservedClimate.ts`
+  - Purpose: verify the observed-climate OJS dependency graph, cached trend
+    results, and rendering with synthetic data. Presentation changes must not
+    rerun trend calculations; data changes must. Covers annual and monthly
+    series, SPEI, tables, short series, and empty selections.
+  - Run: `quarto run scripts/tests/checkObservedClimate.ts`
+  - Optionally pass a previous version of `notebook.qmd` as the first argument
+    to compare chart specifications, captions, badges, and export data against
+    that version. This checks rendering inputs, not browser layout.

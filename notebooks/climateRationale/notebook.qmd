@@ -814,48 +814,42 @@ extremeColour_obs = ({ normal: clr.muted, unusual: clr.unusual, extreme: clr.ext
 ```
 
 ```{ojs}
-recentChanges_obs = {
-  // Heat indices are not in the observational record; say so and link to Future Projections.
-  if (!obsVarCodes.includes(climateVarSelect.id)) {
-    return html`<div style="padding: 1.2em 1em; background: ${clr.light}; border-left: 3px solid ${clr.muted}; color: ${clr.muted};">
-      <strong>${_lang(climateVarSelect.name)}</strong> is derived from CMIP6 projections — it is not part of the observational record (CHIRPS v3 + CHIRTS-ERA5) used in this section.
-      <div style="margin-top: 6px; font-size: 0.9em;">
-        See <a href="#futureProjections">→ Future Projections</a> for this variable, or pick one of TAVG / TMAX / TMIN / PTOT / SPEI-03 / SPEI-12 for the observed-record trend.
-      </div>
-    </div>`;
-  }
-  if (obsAdmin0Iso3 == null) return html`<div style="padding: 1em; color: ${clr.muted};">${nbText.general.ui.selectCountryObs}</div>`;
-  if (observed_obs.length === 0) return html`<div style="padding: 1em; color: ${clr.muted};">${nbText.general.ui.noDataSelection}</div>`;
+//| output: false
+bandColours_obs = ({ unusual: "rgba(244, 162, 97, 0.20)", extreme: "rgba(225,  87, 89, 0.28)" });
+```
 
-  if (plotType_obs === "table") {
-    return html`<div>
-      ${atlasTable(observed_obs, {
-        format: { year: (d) => d },
-        header: {
-          year:        "Year",
-          month:       "Month",
-          value_mean:  "Value",
-          value_plot:  useAnomaly_obs ? "Anomaly" : "Value (plotted)",
-          z:           `z (σ vs ${baselinePeriod_obs} baseline)`,
-          cls:         "Classification",
-        },
-        columns: ["year", "month", "value_mean", "value_plot", "z", "cls"],
-      })}
-      ${downloadCsvButton(observed_obs, { label: ui.downloadCsv, filename: `obs_${obsAdmin0Iso3}_${climateVarSelect.id}_${seasonSelect.season}` })}
-    </div>`;
-  }
+```{ojs}
+//| output: false
+// Recent Changes: data → cached statistics/layout → marks and supporting text → figure.
+// Group once for the ranges and the trend calculation below.
+observedByAdmin_obs = d3.group(observed_obs, (d) => d.adminName);
 
-  // SPEI values come straight from the parquet, so the label must not say "z-score".
-  const variable = climateVarSelect.id;
-  const season = seasonSelect.season;
-  const unit = isSPEI_obs ? ""
-    : variable === "PTOT" ? (viewType_obs === "monthly" ? "(mm / month)" : "(mm / period)")
-    : "(°C)";
-  const yLabel = isSPEI_obs
-    ? variable
-    : (useAnomaly_obs ? `${variable} anomaly ${unit}` : `${variable} ${unit}`);
+observedRanges_obs = new Map(
+  Array.from(observedByAdmin_obs, ([name, rows]) => [name, {
+    yMin: d3.min(rows, (d) => d.value_plot),
+    yMax: d3.max(rows, (d) => d.value_plot),
+  }]),
+);
 
-  const xField = viewType_obs === "monthly" || (isSPEI_obs && viewType_obs === "monthly") ? "year_frac" : "year";
+// One test per admin and data change. Chart type, trend visibility, facet columns,
+// fonts and line widths only affect downstream rendering, never these statistics.
+// Monthly records use whole-year x values, so the trend is per year.
+trendStatsByAdmin_obs = new Map(adminNames_obs.map((name) => {
+  const rows = observedByAdmin_obs.get(name) ?? [];
+  return [name, mannKendall(rows.map((d) => d.value_plot), {
+    xValues: rows.map((d) => Number(d.year)),
+  })];
+}));
+
+// Overlays and their legend show only if the first region has a valid trend.
+showTrendOverlay_obs = {
+  const first = trendStatsByAdmin_obs.get(adminNames_obs[0]);
+  return showTrend_obs && !!first && !first.error &&
+    (isSPEI_obs || ["line", "line+stripes", "bars"].includes(plotType_obs));
+}
+
+observedLayout_obs = {
+  const xField = viewType_obs === "monthly" ? "year_frac" : "year";
   const stripeWidth = viewType_obs === "monthly" ? 1/12 : 1;
   const nFacets = adminNames_obs.length;
   const isFaceted = nFacets > 1;
@@ -875,47 +869,22 @@ recentChanges_obs = {
   const withFP = (d) => ({ ...d, _fx: fxOf(d.adminName), _fy: fyOf(d.adminName) });
   const observed_obs_aug = observed_obs.map(withFP);
 
-  // Diverging stripe colour: anomaly mapped to ±2σ of the admin's own baseline.
-  // RdBu (reversed) for temperature, BrBG for precipitation.
-  const stripeColour = (d) => {
-    const base = baselines_obs.get(d.adminName) ?? { mean: 0, sd: 1 };
-    const anom = d.value_mean - base.mean;
-    const scale = base.sd > 0 ? base.sd * 2 : 1;
-    const t = Math.max(-1, Math.min(1, anom / scale));
-    if (variable === "PTOT") {
-      return d3.interpolateBrBG(0.5 + t * 0.5);
-    }
-    return d3.interpolateRdBu(0.5 - t * 0.5);
-  };
-
-  // Absolute temperature bars start at the admin's baseline mean, so 1-2°C of variation stays
-  // visible. PTOT and anomaly bars start at 0.
-  const barBaselineFor = (d) => {
-    if (useAnomaly_obs) return 0;
-    if (variable === "PTOT") return 0;
-    return (baselines_obs.get(d.adminName)?.mean) ?? 0;
-  };
-
-  const _bandUnusual = "rgba(244, 162, 97, 0.20)";
-  const _bandExtreme = "rgba(225,  87, 89, 0.28)";
-
   // Hazard bands per admin. Non-SPEI: 1σ (unusual) and 2σ (extreme) around the baseline mean.
   // SPEI: fixed WMO thresholds (1 and 1.5), matching the dot colours.
   const bandsData = [];
   for (const adminName of adminNames_obs) {
-    const adminVals = observed_obs.filter((d) => d.adminName === adminName).map((d) => d.value_plot);
-    if (adminVals.length === 0) continue;
-    const dataYMin = d3.min(adminVals);
-    const dataYMax = d3.max(adminVals);
+    const range = observedRanges_obs.get(adminName);
+    if (!range) continue;
+    const { yMin: dataYMin, yMax: dataYMax } = range;
     const _fx = fxOf(adminName), _fy = fyOf(adminName);
     if (isSPEI_obs) {
       const topCap    = Math.max(dataYMax, 2.5);
       const bottomCap = Math.min(dataYMin, -2.5);
       bandsData.push(
-        { adminName, _fx, _fy, y1: 1.5,        y2: topCap,    fill: _bandExtreme },
-        { adminName, _fx, _fy, y1: bottomCap,  y2: -1.5,      fill: _bandExtreme },
-        { adminName, _fx, _fy, y1: 1.0,        y2: 1.5,       fill: _bandUnusual },
-        { adminName, _fx, _fy, y1: -1.5,       y2: -1.0,      fill: _bandUnusual },
+        { adminName, _fx, _fy, y1: 1.5,        y2: topCap,    fill: bandColours_obs.extreme },
+        { adminName, _fx, _fy, y1: bottomCap,  y2: -1.5,      fill: bandColours_obs.extreme },
+        { adminName, _fx, _fy, y1: 1.0,        y2: 1.5,       fill: bandColours_obs.unusual },
+        { adminName, _fx, _fy, y1: -1.5,       y2: -1.0,      fill: bandColours_obs.unusual },
       );
     } else {
       const base = baselines_obs.get(adminName);
@@ -924,10 +893,10 @@ recentChanges_obs = {
       const topCap    = Math.max(dataYMax, mFb + 3 * base.sd);
       const bottomCap = Math.min(dataYMin, mFb - 3 * base.sd);
       bandsData.push(
-        { adminName, _fx, _fy, y1: mFb + 2 * base.sd, y2: topCap,                   fill: _bandExtreme },
-        { adminName, _fx, _fy, y1: bottomCap,         y2: mFb - 2 * base.sd,        fill: _bandExtreme },
-        { adminName, _fx, _fy, y1: mFb + base.sd,     y2: mFb + 2 * base.sd,        fill: _bandUnusual },
-        { adminName, _fx, _fy, y1: mFb - 2 * base.sd, y2: mFb - base.sd,            fill: _bandUnusual },
+        { adminName, _fx, _fy, y1: mFb + 2 * base.sd, y2: topCap,                   fill: bandColours_obs.extreme },
+        { adminName, _fx, _fy, y1: bottomCap,         y2: mFb - 2 * base.sd,        fill: bandColours_obs.extreme },
+        { adminName, _fx, _fy, y1: mFb + base.sd,     y2: mFb + 2 * base.sd,        fill: bandColours_obs.unusual },
+        { adminName, _fx, _fy, y1: mFb - 2 * base.sd, y2: mFb - base.sd,            fill: bandColours_obs.unusual },
       );
     }
   }
@@ -962,12 +931,97 @@ recentChanges_obs = {
     ? adminNames_obs.map((name) => ({ adminName: name, _fx: fxOf(name), _fy: fyOf(name) }))
     : [];
 
-  // Per-admin yMin/yMax precompute for stripe marks (O(N) not O(N²)).
-  const yRangesByAdmin = new Map();
-  for (const name of adminNames_obs) {
-    const vals = observed_obs.filter((d) => d.adminName === name).map((d) => d.value_plot);
-    yRangesByAdmin.set(name, { yMin: d3.min(vals), yMax: d3.max(vals) });
+  return {
+    xField, stripeWidth, isFaceted, nRows, xDomain,
+    rows: observed_obs_aug, bandsData, speiRuleData, baselineRuleData, adminLabelData,
+  };
+}
+
+observedOverlays_obs = {
+  if (observed_obs.length === 0 || plotType_obs === "table") {
+    return { trendCIMarks: [], trendLineMarks: [], obsBandMarks: [] };
   }
+  const { rows: observed_obs_aug, isFaceted } = observedLayout_obs;
+  const variable = climateVarSelect.id;
+  // One neutral trend colour for every variable.
+  const trendStroke = clr.ink;
+  const trendMarks = showTrendOverlay_obs
+    ? trendOverlayMarks(observed_obs_aug, {
+        xField: "year",
+        yField: "value_plot",
+        groupField: "adminName",
+        statsByGroup: trendStatsByAdmin_obs,
+        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
+        fx: isFaceted ? "_fx" : null,
+        fy: isFaceted ? "_fy" : null,
+        showCI: true,
+        ciOpacity: 0.18,
+        trendStroke,
+        trendStrokeWidth: plotLineWidth,
+        trendStrokeDasharray: "4 3",
+      })
+    : [];
+
+  // Observational-uncertainty band (heuristic; not a statistical CI).
+  // Suppressed for SPEI and for stripes-only. Per-admin when faceted.
+  const obsBandMarks = (showObsUncertainty_obs && !isSPEI_obs && plotType_obs !== "stripes")
+    ? observationalUncertaintyMarks(observed_obs_aug, {
+        xField: "year",
+        yField: "value_plot",
+        // Size the band from the raw value, so anomaly mode shows a constant ±10% / ±0.5°C band.
+        valueField: "value_mean",
+        groupField: isFaceted ? "adminName" : null,
+        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
+        fx: isFaceted ? "_fx" : null,
+        fy: isFaceted ? "_fy" : null,
+        variable,
+        fill: clr.muted,
+        fillOpacity: 0.14,
+      })
+    : [];
+
+  // trendOverlayMarks returns [band, line] per group; split them so the z-order can be interleaved.
+  const trendCIMarks = [];
+  const trendLineMarks = [];
+  if (trendMarks.length > 0) {
+    // Even indices = CI bands, odd = lines (per trendOverlayMarks docs).
+    for (let i = 0; i < trendMarks.length; i++) {
+      if (i % 2 === 0) trendCIMarks.push(trendMarks[i]);
+      else trendLineMarks.push(trendMarks[i]);
+    }
+  }
+
+  return { trendCIMarks, trendLineMarks, obsBandMarks };
+}
+
+observedMarks_obs = {
+  if (observed_obs.length === 0 || plotType_obs === "table") return [];
+  const {
+    xField, stripeWidth, isFaceted, xDomain, rows: observed_obs_aug,
+    bandsData, speiRuleData, baselineRuleData, adminLabelData,
+  } = observedLayout_obs;
+  const variable = climateVarSelect.id;
+  const yRangesByAdmin = observedRanges_obs;
+  // Diverging stripe colour: anomaly mapped to ±2σ of the admin's own baseline.
+  // RdBu (reversed) for temperature, BrBG for precipitation.
+  const stripeColour = (d) => {
+    const base = baselines_obs.get(d.adminName) ?? { mean: 0, sd: 1 };
+    const anom = d.value_mean - base.mean;
+    const scale = base.sd > 0 ? base.sd * 2 : 1;
+    const t = Math.max(-1, Math.min(1, anom / scale));
+    if (variable === "PTOT") {
+      return d3.interpolateBrBG(0.5 + t * 0.5);
+    }
+    return d3.interpolateRdBu(0.5 - t * 0.5);
+  };
+
+  // Absolute temperature bars start at the admin's baseline mean, so 1-2°C of variation stays
+  // visible. PTOT and anomaly bars start at 0.
+  const barBaselineFor = (d) => {
+    if (useAnomaly_obs) return 0;
+    if (variable === "PTOT") return 0;
+    return (baselines_obs.get(d.adminName)?.mean) ?? 0;
+  };
 
   // Hide Plot's internal channels in the tooltip; only each mark's `channels` show.
   const tipOpts = { format: {
@@ -1096,73 +1150,29 @@ recentChanges_obs = {
     dataLayerMarks = lineMarks;
   }
 
-  // One Mann-Kendall test per admin. SPEI included: a trend in drought severity is still meaningful.
-  const trendStatsByAdmin = new Map();
-  if (showTrend_obs) {
-    for (const adminName of adminNames_obs) {
-      const adminData = observed_obs.filter((d) => d.adminName === adminName);
-      const ts = mannKendall(adminData.map((d) => d.value_plot), {
-        xValues: adminData.map((d) => Number(d.year)),
-      });
-      trendStatsByAdmin.set(adminName, ts);
-    }
-  }
-  // Single-admin convenience reference (used by legend + filename
-  // generation below; never the badge).
-  const trendStats = trendStatsByAdmin.get(adminNames_obs[0]) ?? null;
+  const { obsBandMarks, trendCIMarks, trendLineMarks } = observedOverlays_obs;
+  return [
+    ...bgMarks, ...obsBandMarks, ...trendCIMarks, ...dataLayerMarks,
+    ...trendLineMarks, ...(adminLabelMark ? [adminLabelMark] : []),
+  ];
+}
 
-  // One neutral trend colour for every variable.
-  const trendStroke = clr.ink;
-  const trendMarks = (showTrend_obs && trendStats && !trendStats.error &&
-                      (isSPEI_obs || plotType_obs === "line" || plotType_obs === "line+stripes" || plotType_obs === "bars"))
-    ? trendOverlayMarks(observed_obs_aug, {
-        xField: "year",
-        yField: "value_plot",
-        groupField: isFaceted ? "adminName" : null,
-        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
-        fx: isFaceted ? "_fx" : null,
-        fy: isFaceted ? "_fy" : null,
-        showCI: true,
-        ciOpacity: 0.18,
-        trendStroke,
-        trendStrokeWidth: plotLineWidth,
-        trendStrokeDasharray: "4 3",
-      })
-    : [];
-
-  // Observational-uncertainty band (heuristic; not a statistical CI).
-  // Suppressed for SPEI and for stripes-only. Per-admin when faceted.
-  const obsBandMarks = (showObsUncertainty_obs && !isSPEI_obs && plotType_obs !== "stripes")
-    ? observationalUncertaintyMarks(observed_obs_aug, {
-        xField: "year",
-        yField: "value_plot",
-        // Size the band from the raw value, so anomaly mode shows a constant ±10% / ±0.5°C band.
-        valueField: "value_mean",
-        groupField: isFaceted ? "adminName" : null,
-        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
-        fx: isFaceted ? "_fx" : null,
-        fy: isFaceted ? "_fy" : null,
-        variable,
-        fill: clr.muted,
-        fillOpacity: 0.14,
-      })
-    : [];
-
-  // trendOverlayMarks returns [band, line] per group; split them so the z-order can be interleaved.
-  const trendCIMarks = [];
-  const trendLineMarks = [];
-  if (trendMarks.length > 0) {
-    // Even indices = CI bands, odd = lines (per trendOverlayMarks docs).
-    for (let i = 0; i < trendMarks.length; i++) {
-      if (i % 2 === 0) trendCIMarks.push(trendMarks[i]);
-      else trendLineMarks.push(trendMarks[i]);
-    }
-  }
+observedFigure_obs = {
+  if (observed_obs.length === 0 || plotType_obs === "table") return null;
+  const { isFaceted, nRows, xDomain } = observedLayout_obs;
+  // SPEI values come straight from the parquet, so the label must not say "z-score".
+  const variable = climateVarSelect.id;
+  const unit = isSPEI_obs ? ""
+    : variable === "PTOT" ? (viewType_obs === "monthly" ? "(mm / month)" : "(mm / period)")
+    : "(°C)";
+  const yLabel = isSPEI_obs
+    ? variable
+    : (useAnomaly_obs ? `${variable} anomaly ${unit}` : `${variable} ${unit}`);
 
   // Font and line styling come from the sidebar controls. Height scales with the row count,
   // so each row keeps about 200px.
   const perFacetHeight = isFaceted ? 200 : 380;
-  const chart = Plot.plot({
+  return Plot.plot({
     width: 1200,
     height: nRows * perFacetHeight + (isFaceted ? 40 : 0),
     marginLeft: 70,
@@ -1186,16 +1196,15 @@ recentChanges_obs = {
     // Hide Plot's facet axes; the admin labels are drawn per facet with Plot.text.
     fx: isFaceted ? { axis: null, padding: 0.05 } : undefined,
     fy: isFaceted ? { axis: null, padding: 0.08 } : undefined,
-    marks: [
-      ...bgMarks,
-      ...obsBandMarks,
-      ...trendCIMarks,
-      ...dataLayerMarks,
-      ...trendLineMarks,
-      ...(adminLabelMark ? [adminLabelMark] : []),
-    ],
+    marks: observedMarks_obs,
   });
+}
 
+observedTrendText_obs = {
+  const variable = climateVarSelect.id;
+  const isFaceted = adminNames_obs.length > 1;
+  const trendStats = trendStatsByAdmin_obs.get(adminNames_obs[0]) ?? null;
+  const trendStroke = clr.ink;
   // Trend badge above the chart, IPCC-style confidence qualifier below.
   // SPEI shows no slope per decade (z-score per decade is meaningless).
   const trendDisplayUnit = variable === "PTOT"
@@ -1248,10 +1257,7 @@ recentChanges_obs = {
   } else if (isSPEI_obs) {
     // Per-admin SPEI MK p-only badges.
     const speiBadges = adminNames_obs.map((adminName) => {
-      const adminData = observed_obs.filter((d) => d.adminName === adminName);
-      const ts = mannKendall(adminData.map((d) => d.value_plot), {
-        xValues: adminData.map((d) => Number(d.year)),
-      });
+      const ts = trendStatsByAdmin_obs.get(adminName);
       if (!ts || ts.error) {
         return html`<div style="font-size: 0.9em; color: ${clr.muted}; margin-bottom: 4px;">${isFaceted ? `${adminName}: ` : ""}${nbText.general.ui.insufficientTrend} (need ≥ 20 years).</div>`;
       }
@@ -1264,7 +1270,7 @@ recentChanges_obs = {
   } else if (isFaceted) {
     // Multi-admin: stack one badge per admin. IPCC qualifier rolled
     // into per-admin text to avoid a wall of repeated copy.
-    trendBadge = html`<div>${adminNames_obs.map((adminName) => renderSingleBadge(adminName, trendStatsByAdmin.get(adminName)))}</div>`;
+    trendBadge = html`<div>${adminNames_obs.map((adminName) => renderSingleBadge(adminName, trendStatsByAdmin_obs.get(adminName)))}</div>`;
     ipccQualifier = html`<div style="font-size: 0.85em; color: ${clr.muted}; padding: 6px 10px; border-top: 1px solid ${clr.light}; margin-top: 6px; font-style: italic;">
       Trends estimated independently per region (Mann-Kendall + Theil-Sen). 95 % CIs reflect sampling uncertainty given the observed values; they do not include observational uncertainty in the underlying ${sourceProduct} estimates.
     </div>`;
@@ -1284,15 +1290,13 @@ recentChanges_obs = {
     }
   }
 
-  // Download filename. Built here; the wrapper below must wait for `legend` to exist.
-  const regionToken = admin1Names.length === 1
-    ? admin1Names[0]
-    : admin1Names.length > 1
-      ? `${obsAdmin0Iso3}-multi${admin1Names.length}`
-      : obsAdmin0Iso3;
-  const filename = `obs_chart_${obsAdmin0Iso3}_${regionToken}_${variable}_${season}_${viewType_obs}`
-    .split(" ").join("_");
+  return { trendBadge, ipccQualifier };
+}
 
+observedLegend_obs = {
+  const variable = climateVarSelect.id;
+  const trendStroke = clr.ink;
+  const { obsBandMarks } = observedOverlays_obs;
   // Adaptive legend.
   const legendItems = [];
   const isStripesOnly = plotType_obs === "stripes";
@@ -1303,8 +1307,7 @@ recentChanges_obs = {
   const anyAdminHasBaseline = adminNames_obs.some((n) => (baselines_obs.get(n)?.sd ?? 0) > 0);
   const showsBands      = (plotType_obs === "line" || plotType_obs === "bars") && (isSPEI_obs || anyAdminHasBaseline);
   const showsBaselineRule = !isSPEI_obs && !isStripesOnly;
-  const showsTrendOverlay = showTrend_obs && trendStats && !trendStats.error &&
-                            (isSPEI_obs || plotType_obs === "line" || plotType_obs === "line+stripes" || plotType_obs === "bars");
+  const showsTrendOverlay = showTrendOverlay_obs;
 
   const classKind = showsLineDots ? "dot" : "fill";
   if (showsBars || showsLineDots) {
@@ -1321,12 +1324,12 @@ recentChanges_obs = {
   if (showsBands) {
     legendItems.push({
       kind: "band",
-      color: _bandUnusual,
+      color: bandColours_obs.unusual,
       label: isSPEI_obs ? "unusual zone shading (1 ≤ |SPEI| < 1.5)" : "unusual zone shading (1σ–2σ)",
     });
     legendItems.push({
       kind: "band",
-      color: _bandExtreme,
+      color: bandColours_obs.extreme,
       label: isSPEI_obs ? "extreme zone shading (|SPEI| ≥ 1.5)" : "extreme zone shading (>2σ)",
     });
   }
@@ -1378,25 +1381,15 @@ recentChanges_obs = {
     return "";
   };
 
-  const legend = legendItems.length === 0 ? "" : html`<div style="display:flex; flex-wrap:wrap; gap:10px 18px; font-size:0.82em; line-height:1.3; color:${clr.ink}; padding:8px 12px; border-top:1px solid ${clr.light}; margin-top:6px;">
+  return legendItems.length === 0 ? "" : html`<div style="display:flex; flex-wrap:wrap; gap:10px 18px; font-size:0.82em; line-height:1.3; color:${clr.ink}; padding:8px 12px; border-top:1px solid ${clr.light}; margin-top:6px;">
     ${legendItems.map((item) => html`<span style="display:inline-flex; align-items:flex-start; gap:6px; max-width:260px;">
       <span style="flex-shrink:0; display:inline-flex; align-items:center; height:1.3em;">${swatchOf(item)}</span>
       <span style="white-space:normal; word-break:normal; overflow-wrap:break-word;">${item.label}</span>
     </span>`)}
   </div>`;
+}
 
-  // Wrap chart + legend in one <div> so the PNG export captures the legend too.
-  const chartAndLegend = html`<div style="background:${clr.white}; display:block;"></div>`;
-  chartAndLegend.appendChild(chart);
-  if (legend) chartAndLegend.appendChild(legend);
-  const downloadBtn = dlButtons(chartAndLegend, {
-    filename,
-    data: observed_obs,
-    columns: ["adminName", "year", "month", "value_mean", "value_plot", "z", "cls"],
-  });
-
-  // Chart and legend share one wrapper; the trend badges and qualifier render below it.
-
+observedCaption_obs = {
   // "About this plot": methods and reading guidance. SPEI gets an extra section.
   const plotCaptionParas = [
     html`Values are shown as <strong>anomalies</strong> relative to the <strong>${baselinePeriod_obs.replace("-", "–")}</strong> baseline (${baselinePeriod_obs === "1991-2020" ? "WMO standard climatological normal" : "matches the Atlas's CMIP6 future-projection calibration window"}). The zero line represents the ${baselinePeriod_obs.replace("-", "–")} average for the selected season and variable. Values above zero indicate years wetter / warmer than the baseline; values below zero indicate the opposite. Use the <em>Baseline period</em> selector above the chart to switch between the two windows — the Atlas-convention 1995–2014 is useful when comparing observed anomalies directly against Future Projections, which are calibrated against the same window.`,
@@ -1410,9 +1403,66 @@ recentChanges_obs = {
   plotCaptionParas.push(
     html`Source: <a href="#methods-climate-data">Methods → Climate data sources</a> and <a href="#methods-trend-estimation">Methods → Trend estimation</a> for the underlying products, baselines, and statistical caveats.`,
   );
-  const plotCaption = multiLineText(plotCaptionParas, "atlasFigCaption");
+  return multiLineText(plotCaptionParas, "atlasFigCaption");
+}
 
-  return html`<div>${chartAndLegend}${captionDetails(plotCaption, undefined, downloadBtn)}${trendBadge}${ipccQualifier}</div>`;
+```
+
+```{ojs}
+recentChanges_obs = {
+  // Heat indices are not in the observational record; say so and link to Future Projections.
+  if (!obsVarCodes.includes(climateVarSelect.id)) {
+    return html`<div style="padding: 1.2em 1em; background: ${clr.light}; border-left: 3px solid ${clr.muted}; color: ${clr.muted};">
+      <strong>${_lang(climateVarSelect.name)}</strong> is derived from CMIP6 projections — it is not part of the observational record (CHIRPS v3 + CHIRTS-ERA5) used in this section.
+      <div style="margin-top: 6px; font-size: 0.9em;">
+        See <a href="#futureProjections">→ Future Projections</a> for this variable, or pick one of TAVG / TMAX / TMIN / PTOT / SPEI-03 / SPEI-12 for the observed-record trend.
+      </div>
+    </div>`;
+  }
+  if (obsAdmin0Iso3 == null) return html`<div style="padding: 1em; color: ${clr.muted};">${nbText.general.ui.selectCountryObs}</div>`;
+  if (observed_obs.length === 0) return html`<div style="padding: 1em; color: ${clr.muted};">${nbText.general.ui.noDataSelection}</div>`;
+
+  if (plotType_obs === "table") {
+    return html`<div>
+      ${atlasTable(observed_obs, {
+        format: { year: (d) => d },
+        header: {
+          year:        "Year",
+          month:       "Month",
+          value_mean:  "Value",
+          value_plot:  useAnomaly_obs ? "Anomaly" : "Value (plotted)",
+          z:           `z (σ vs ${baselinePeriod_obs} baseline)`,
+          cls:         "Classification",
+        },
+        columns: ["year", "month", "value_mean", "value_plot", "z", "cls"],
+      })}
+      ${downloadCsvButton(observed_obs, { label: ui.downloadCsv, filename: `obs_${obsAdmin0Iso3}_${climateVarSelect.id}_${seasonSelect.season}` })}
+    </div>`;
+  }
+
+  const variable = climateVarSelect.id;
+  const season = seasonSelect.season;
+  // The download includes the chart and legend; badges remain below it.
+  const regionToken = admin1Names.length === 1
+    ? admin1Names[0]
+    : admin1Names.length > 1
+      ? `${obsAdmin0Iso3}-multi${admin1Names.length}`
+      : obsAdmin0Iso3;
+  const filename = `obs_chart_${obsAdmin0Iso3}_${regionToken}_${variable}_${season}_${viewType_obs}`
+    .split(" ").join("_");
+
+  // Wrap chart + legend in one <div> so the PNG export captures the legend too.
+  const chartAndLegend = html`<div style="background:${clr.white}; display:block;"></div>`;
+  chartAndLegend.appendChild(observedFigure_obs);
+  if (observedLegend_obs) chartAndLegend.appendChild(observedLegend_obs);
+  const downloadBtn = dlButtons(chartAndLegend, {
+    filename,
+    data: observed_obs,
+    columns: ["adminName", "year", "month", "value_mean", "value_plot", "z", "cls"],
+  });
+
+  const { trendBadge, ipccQualifier } = observedTrendText_obs;
+  return html`<div>${chartAndLegend}${captionDetails(observedCaption_obs, undefined, downloadBtn)}${trendBadge}${ipccQualifier}</div>`;
 }
 
 recentChanges_obs_caption = {
