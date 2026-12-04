@@ -320,10 +320,7 @@ viewof viewProductionTrends = {
 ```
 
 ```{ojs}
-viewof paletteProduction = categoricalPaletteSelector({
-  value: "Tableau10",
-  label: "Palette",
-});
+viewof paletteProduction = categoricalPaletteSelector();
 ```
 
 ```{ojs}
@@ -492,10 +489,7 @@ viewof viewAgProduction = Inputs.select(["treemap", "bars"], {
 
 ```{ojs}
 // Both production sections share one categorical palette list.
-viewof paletteAgProd = categoricalPaletteSelector({
-  value: "Tableau10",
-  label: "Palette",
-});
+viewof paletteAgProd = categoricalPaletteSelector();
 ```
 
 :::
@@ -2029,10 +2023,7 @@ Inputs.bind(
 ```
 
 ```{ojs}
-viewof paletteFuture = categoricalPaletteSelector({
-  value: "Tableau10",
-  label: "Palette",
-});
+viewof paletteFuture = categoricalPaletteSelector();
 ```
 
 ```{ojs}
@@ -2174,7 +2165,7 @@ viewof viewExtremeEvents = Inputs.select(["plot", "table"], {
 ```
 
 ```{ojs}
-viewof paletteExtreme = paletteSelector({ value: "BuRd", label: "Palette" });
+viewof paletteExtreme = paletteSelector();
 ```
 
 :::
@@ -2481,18 +2472,6 @@ paletteInterpMap = ({
   Spectral: d3.interpolateSpectral,
 });
 
-paletteNames = [
-  "BuRd",
-  "RdBu",
-  "BrBG",
-  "PRGn",
-  "PiYG",
-  "PuOr",
-  "RdYlBu",
-  "RdYlGn",
-  "Spectral",
-];
-
 // Categorical palette schemes good for distinguishing 4-ish discrete
 // classes (e.g. SSPs). All come from d3-scale-chromatic.
 categoricalPaletteMap = ({
@@ -2505,112 +2484,49 @@ categoricalPaletteMap = ({
   Accent: d3.schemeAccent,
 });
 
-categoricalPaletteNames = [
-  "Tableau10",
-  "Category10",
-  "Set1",
-  "Set2",
-  "Dark2",
-  "Paired",
-  "Accent",
-];
-
-// A native Inputs.select with a swatch underneath. paintOptionPreview also paints each
-// <option>, which only Chromium honours.
-buildPaletteSelector = ({
-  names,
-  value,
-  label,
-  renderSwatchInto,
-  paintOptionPreview,
-}) => {
+// Inputs.select with a colour swatch underneath; `gradient(name)` is its CSS background.
+// Each <option> is painted too, which only Chromium shows.
+paletteSelect = (names, gradient, { value = names[0], label = "Palette" } = {}) => {
   const form = Inputs.select(names, { label, value });
   const select = form.querySelector("select");
-
-  if (paintOptionPreview) {
-    for (const opt of select.options) {
-      paintOptionPreview(opt, opt.value);
-    }
+  for (const opt of select.options) {
+    opt.style.background = `${gradient(opt.value)} right center / 80px 1em no-repeat`;
+    opt.style.paddingRight = "90px";
   }
-
-  const swatch = html`<div class="palette-swatch"></div>`;
+  const swatch = html`<div style="height: 8px; margin-top: 4px; border-radius: 2px;"></div>`;
+  const paint = () => (swatch.style.background = gradient(select.value));
+  select.addEventListener("input", paint);
+  paint();
   form.appendChild(swatch);
-  renderSwatchInto(swatch, select.value);
-  select.addEventListener("input", () =>
-    renderSwatchInto(swatch, select.value),
-  );
   return form;
 };
 
-// Helper: apply a gradient as a right-anchored background swatch on a
-// <option> element. Used for sequential and diverging schemes.
-paintGradientOption = (opt, gradient) => {
-  opt.style.backgroundImage = gradient;
-  opt.style.backgroundPosition = "right center";
-  opt.style.backgroundSize = "80px 1em";
-  opt.style.backgroundRepeat = "no-repeat";
-  opt.style.paddingRight = "90px";
-};
+// Hard-edged stripes for categorical schemes.
+categoricalPaletteSelector = (options) =>
+  paletteSelect(
+    Object.keys(categoricalPaletteMap),
+    (name) => {
+      const colors = categoricalPaletteMap[name].slice(0, 8);
+      const stop = (i) => `${(i * 100) / colors.length}%`;
+      return `linear-gradient(to right, ${colors.map((c, i) => `${c} ${stop(i)} ${stop(i + 1)}`).join(", ")})`;
+    },
+    options,
+  );
 
-// Helper: paint discrete stripes for a categorical palette into a
-// <option> via a hard-stop gradient.
-paintStripesOption = (opt, colors) => {
-  if (!colors || !colors.length) return;
-  const slice = colors.slice(0, 8);
-  const w = 100 / slice.length;
-  const stops = slice
-    .map((c, i) => `${c} ${i * w}%, ${c} ${(i + 1) * w}%`)
-    .join(", ");
-  paintGradientOption(opt, `linear-gradient(to right, ${stops})`);
-};
+// A smooth gradient for diverging schemes (anomaly plots).
+paletteSelector = (options) =>
+  paletteSelect(
+    Object.keys(paletteInterpMap),
+    (name) =>
+      `linear-gradient(to right, ${d3.range(11).map((i) => paletteInterpMap[name](i / 10)).join(", ")})`,
+    options,
+  );
 
-// Discrete-stripe selector for categorical schemes.
-categoricalPaletteSelector = ({
-  value = "Tableau10",
-  label = "Palette",
-  swatchCount = 6,
-} = {}) =>
-  buildPaletteSelector({
-    names: categoricalPaletteNames,
-    value,
-    label,
-    renderSwatchInto: (swatch, name) => {
-      const colors =
-        categoricalPaletteMap[name] || categoricalPaletteMap.Tableau10;
-      const slice = colors.slice(0, swatchCount);
-      swatch.style.display = "flex";
-      swatch.style.background = "transparent";
-      swatch.innerHTML = slice
-        .map((c) => `<div style="flex:1; background:${c};"></div>`)
-        .join("");
-    },
-    paintOptionPreview: (opt, name) => {
-      const colors =
-        categoricalPaletteMap[name] || categoricalPaletteMap.Tableau10;
-      paintStripesOption(opt, colors);
-    },
-  });
-
-// Gradient-swatch selector for diverging schemes (anomaly plots).
-paletteSelector = ({ value = "BuRd", label = "Palette" } = {}) =>
-  buildPaletteSelector({
-    names: paletteNames,
-    value,
-    label,
-    renderSwatchInto: (swatch, name) => {
-      const interp = paletteInterpMap[name] || paletteInterpMap.BuRd;
-      const stops = d3.range(11).map((i) => interp(i / 10));
-      swatch.style.background = `linear-gradient(to right, ${stops.join(", ")})`;
-    },
-    paintOptionPreview: (opt, name) => {
-      const interp = paletteInterpMap[name] || paletteInterpMap.BuRd;
-      const stops = d3.range(11).map((i) => interp(i / 10));
-      paintGradientOption(
-        opt,
-        `linear-gradient(to right, ${stops.join(", ")})`,
-      );
-    },
-  });
+// n colours from a palette: its own if it has enough, otherwise interpolated between them.
+stretchPalette = (palette, n) =>
+  n <= palette.length
+    ? palette.slice(0, n)
+    : d3.quantize(d3.piecewise(d3.interpolateRgb.gamma(2.2), palette), n);
 ```
 
 
@@ -4290,15 +4206,7 @@ exposureBars_keyFacts = function () {
 
   // Colour by crop, matching the tree map and the National Production Trends lines.
   const cropsForColor = [...visibleCrops];
-  const paletteColorsAgProd =
-    categoricalPaletteMap[paletteAgProd] || categoricalPaletteMap.Tableau10;
-  const colorRangeAgProd =
-    cropsForColor.length <= paletteColorsAgProd.length
-      ? cropsForColor.map((_, i) => paletteColorsAgProd[i])
-      : d3.quantize(
-          d3.piecewise(d3.interpolateRgb.gamma(2.2), paletteColorsAgProd),
-          cropsForColor.length,
-        );
+  const colorRangeAgProd = stretchPalette(categoricalPaletteMap[paletteAgProd], cropsForColor.length);
 
   const renderRow = (rowAdmins, rowIdx) => {
     const rowData = _data.filter((d) => rowAdmins.includes(d.adminName));
@@ -4447,7 +4355,7 @@ treemap_agProduction = () => {
     key: (d) => d.crop,
     label: (d) => _lang(cropTranslations[d.crop]) || d.crop,
     format: formatUSD(),
-    palette: categoricalPaletteMap[paletteAgProd] || categoricalPaletteMap.Tableau10,
+    palette: categoricalPaletteMap[paletteAgProd],
     columns: facetCols,
     width,
     maxTextSize: plotTextSize + 4,
@@ -4761,15 +4669,7 @@ chart_productionTrends = () => {
 
   const admins = [...new Set(_data.map((d) => d.adminName))];
   const commoditiesInPlot = [...new Set(_data.map((d) => d.commodity))];
-  const paletteColors =
-    categoricalPaletteMap[paletteProduction] || categoricalPaletteMap.Tableau10;
-
-  // With more commodities than palette slots, interpolate the palette instead of repeating colours.
-  const N = commoditiesInPlot.length;
-  const colorRange =
-    N <= paletteColors.length
-      ? commoditiesInPlot.map((_, i) => paletteColors[i])
-      : d3.quantize(d3.piecewise(d3.interpolateRgb.gamma(2.2), paletteColors), N);
+  const colorRange = stretchPalette(categoricalPaletteMap[paletteProduction], commoditiesInPlot.length);
 
   const yStart = Math.min(productionYearStart, productionYearEnd);
   const yEnd = Math.max(productionYearStart, productionYearEnd);
@@ -4989,7 +4889,7 @@ treemap_productionTrends = () => {
   const chart = treemapFacets(snapshot, {
     key: (d) => d.commodity,
     format: fmtVal,
-    palette: categoricalPaletteMap[paletteProduction] || categoricalPaletteMap.Tableau10,
+    palette: categoricalPaletteMap[paletteProduction],
     header: (f) => `${f} — ${yEnd}`,
     // Byproduct rollups draw two-tone: raw commodity below, processed forms above.
     split: (d) => (d.isRollup && (d.value_processed ?? 0) > 0
@@ -5098,8 +4998,7 @@ timeseries_futureProjections = () => {
 
   const { chunks, cols } = adminGridSplit(_data, facetCols);
 
-  const paletteColors =
-    categoricalPaletteMap[paletteFuture] || categoricalPaletteMap.Tableau10;
+  const paletteColors = categoricalPaletteMap[paletteFuture];
 
   const _tails = climateVarSelectFuture.tails ?? "both";
 
@@ -5350,8 +5249,7 @@ summary_futureProjections = () => {
 
   // Colour map matches the existing Plot view's palette assignment so
   // the SSP-X colour stays the same across view switches.
-  const paletteColors =
-    categoricalPaletteMap[paletteFuture] || categoricalPaletteMap.Tableau10;
+  const paletteColors = categoricalPaletteMap[paletteFuture];
   const colorByScenario = new Map(
     scenariosInData.map((s, i) => [s, paletteColors[i % paletteColors.length]]),
   );
@@ -5559,7 +5457,7 @@ bars_extremeEvents = () => {
       : ["extreme_low", "unusual_low", "unusual_high", "extreme_high"];
 
   const interp =
-    paletteInterpMap[paletteExtreme] || paletteInterpMap.BuRd;
+    paletteInterpMap[paletteExtreme];
 
   const colors =
     _tails === "high-only"
