@@ -2335,23 +2335,21 @@ filterAdminToggle = (rows) => {
   return rows.filter((d) => d.admin1_name != null);
 };
 
-// Split admins into up-to-N-wide row chunks so plots wrap into a grid.
-adminGridSplit = (rows, cols = 3) => {
-  const admins = [...new Set(rows.map((d) => d.adminName))];
-  const colsActual = Math.min(cols, admins.length || 1);
-  const chunks = [];
-  for (let i = 0; i < admins.length; i += colsActual) {
-    chunks.push(admins.slice(i, i + colsActual));
-  }
-  return { admins, chunks, cols: colsActual };
-};
-
-// Pad an admin row to the full column count with placeholder names so
-// column widths stay consistent on partial last rows.
-padFxDomain = (rowAdmins, cols, rowIdx) => {
-  const out = [...rowAdmins];
-  while (out.length < cols) out.push(`__pad_r${rowIdx}_${out.length}`);
-  return out;
+// Draw one chart per row of admins, so the facets wrap into a grid `facetCols` wide.
+// `render` gets the row's admins, its fx domain (padded so a short last row keeps its
+// column widths) and whether the row is first or last.
+adminGrid = (data, render) => {
+  const admins = [...new Set(data.map((d) => d.adminName))];
+  const cols = Math.min(facetCols, admins.length || 1);
+  const rows = d3.range(0, admins.length, cols).map((i) => admins.slice(i, i + cols));
+  return html`<div>${rows.map((rowAdmins, i) =>
+    render({
+      rowAdmins,
+      fxDomain: [...rowAdmins, ...d3.range(cols - rowAdmins.length).map((k) => `__pad_${i}_${k}`)],
+      isFirst: i === 0,
+      isLast: i === rows.length - 1,
+    }),
+  )}</div>`;
 };
 
 gridFxTickFormat = (d) =>
@@ -4097,15 +4095,6 @@ exposureBars_keyFacts = function () {
 
   if (_data.length === 0) return noDataPlaceholder();
 
-  // Grid layout: up to facetCols admin panels per row (sidebar-controlled),
-  // wrap to additional rows. Each row is its own Plot.plot so heights stay bounded.
-  const cols = Math.min(facetCols, new Set(_data.map((d) => d.adminName)).size);
-  const allAdmins = [...new Set(_data.map((d) => d.adminName))];
-  const rowChunks = [];
-  for (let i = 0; i < allAdmins.length; i += cols) {
-    rowChunks.push(allAdmins.slice(i, i + cols));
-  }
-
   // Shared scales across all rows so values are comparable.
   const xMax = d3.max(_data, (d) => d.value);
 
@@ -4113,17 +4102,8 @@ exposureBars_keyFacts = function () {
   const cropsForColor = [...visibleCrops];
   const colorRangeAgProd = stretchPalette(categoricalPaletteMap[paletteAgProd], cropsForColor.length);
 
-  const renderRow = (rowAdmins, rowIdx) => {
+  const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = _data.filter((d) => rowAdmins.includes(d.adminName));
-
-    // Pad domain so column widths stay consistent across rows.
-    const padded = [...rowAdmins];
-    while (padded.length < cols) {
-      padded.push(`__pad_r${rowIdx}_${padded.length}`);
-    }
-
-    const isFirst = rowIdx === 0;
-    const isLast = rowIdx === rowChunks.length - 1;
 
     // About 20px per crop row, so labels don't overlap when all commodities are shown.
     const rowH = 20;
@@ -4157,7 +4137,7 @@ exposureBars_keyFacts = function () {
       fx: {
         domain: padded,
         label: null,
-        tickFormat: (d) => (d.startsWith("__pad_") ? "" : d),
+        tickFormat: gridFxTickFormat,
       },
 
       facet: {
@@ -4211,7 +4191,7 @@ exposureBars_keyFacts = function () {
     "atlasFigCaption",
   );
 
-  const chartBody = html`<div>${rowChunks.map((r, idx) => renderRow(r, idx))}</div>`;
+  const chartBody = adminGrid(_data, renderRow);
   return html`<div>
     ${chartBody}
     ${captionDetails(caption, undefined, downloadButtons(chartBody, { filename: "agProductionBySector", data: exposure_plotData }))}
@@ -4776,8 +4756,6 @@ timeseries_futureProjections = () => {
   const yPad = Math.max((yMax - yMin) * 0.05, 0.01);
   const yExtent = [yMin - yPad, yMax + yPad];
 
-  const { chunks, cols } = adminGridSplit(_data, facetCols);
-
   const paletteColors = categoricalPaletteMap[paletteFuture];
 
   const _tails = climateVarSelectFuture.tails ?? "both";
@@ -4792,8 +4770,7 @@ timeseries_futureProjections = () => {
     return "Normal";
   };
 
-  const renderRow = (rowAdmins, rowIdx, isFirst, isLast) => {
-    const padded = padFxDomain(rowAdmins, cols, rowIdx);
+  const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = _data.filter((d) => rowAdmins.includes(d.adminName));
     const rowThresholds =
       _showAnomaly && highlightExtremesFuture
@@ -4990,9 +4967,7 @@ timeseries_futureProjections = () => {
   );
   const caption = multiLineText(captionLines, "atlasFigCaption");
 
-  const chartBody = html`<div>${chunks.map((r, idx) =>
-      renderRow(r, idx, idx === 0, idx === chunks.length - 1),
-    )}</div>`;
+  const chartBody = adminGrid(_data, renderRow);
   return html`<div>
     ${chartBody}
     ${captionDetails(caption, undefined, downloadButtons(chartBody, { filename: "futureProjections", data: futureProjections_plotData }))}
@@ -5100,7 +5075,6 @@ summary_futureProjections = () => {
     ? [Math.min(xMin - xPad, 0), Math.max(xMax + xPad, 0)]
     : [xMin - xPad, xMax + xPad];
 
-  const { chunks, cols } = adminGridSplit(_data, facetCols);
   const _unit = _lang(climateVarSelectFuture.unit) || "";
   const fmtSigned = d3.format("+,.1f");
   // Label: "+1.4 °C [17–83 %: +0.7 to +2.1]" — explicit about what the
@@ -5111,8 +5085,7 @@ summary_futureProjections = () => {
     return `${centre} [17–83 %: ${band}]`;
   };
 
-  const renderRow = (rowAdmins, rowIdx, isFirst, isLast) => {
-    const padded = padFxDomain(rowAdmins, cols, rowIdx);
+  const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = summary.filter((d) => rowAdmins.includes(d.adminName));
     return Plot.plot({
       width,
@@ -5211,9 +5184,7 @@ summary_futureProjections = () => {
   ];
   const caption = multiLineText(captionLines, "atlasFigCaption");
 
-  const chartBody = html`<div>${chunks.map((r, idx) =>
-      renderRow(r, idx, idx === 0, idx === chunks.length - 1),
-    )}</div>`;
+  const chartBody = adminGrid(_data, renderRow);
   return html`<div>
     ${chartBody}
     ${captionDetails(
@@ -5254,8 +5225,6 @@ bars_extremeEvents = () => {
   // The y-axis auto-scales. The 20-year period length is stated in the caption.
   const YEARS_PER_PERIOD = 20;
   const yMax = d3.max(_data, (d) => d.num_events) ?? 1;
-  const { chunks, cols } = adminGridSplit(_data, facetCols);
-
   const scenariosInData = [
     ...new Set(_data.map((d) => d.scenario)),
   ];
@@ -5264,8 +5233,7 @@ bars_extremeEvents = () => {
   // side by side without gaps.
   const xKey = (d) => `${d.scenario}|${d.category}`;
 
-  const renderRow = (rowAdmins, rowIdx, isFirst, isLast) => {
-    const padded = padFxDomain(rowAdmins, cols, rowIdx);
+  const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = _data.filter((d) => rowAdmins.includes(d.adminName));
 
     const presentKeys = new Set(rowData.map(xKey));
@@ -5376,9 +5344,7 @@ bars_extremeEvents = () => {
     "atlasFigCaption",
   );
 
-  const chartBody = html`<div>${chunks.map((r, idx) =>
-      renderRow(r, idx, idx === 0, idx === chunks.length - 1),
-    )}</div>`;
+  const chartBody = adminGrid(_data, renderRow);
   return html`<div>
     ${chartBody}
     ${captionDetails(caption, undefined, downloadButtons(chartBody, { filename: "extremeEvents", data: extremeEvents_plotData }))}
@@ -5434,10 +5400,7 @@ stackbars_hazardExposure = () => {
   ];
   const cropsInData = [...new Set(dataForAggregation.map((d) => d.crop))];
 
-  const { chunks, cols } = adminGridSplit(dataForAggregation, facetCols);
-
-  const renderRow = (rowAdmins, rowIdx, isFirst, isLast) => {
-    const padded = padFxDomain(rowAdmins, cols, rowIdx);
+  const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = dataForAggregation.filter((d) =>
       rowAdmins.includes(d.adminName),
     );
@@ -5564,9 +5527,7 @@ stackbars_hazardExposure = () => {
     "atlasFigCaption",
   );
 
-  const chartBody = html`<div>${chunks.map((r, idx) =>
-      renderRow(r, idx, idx === 0, idx === chunks.length - 1),
-    )}</div>`;
+  const chartBody = adminGrid(dataForAggregation, renderRow);
   return html`<div>
     ${chartBody}
     ${captionDetails(caption, undefined, downloadButtons(chartBody, { filename: "hazardExposure", data: hazardExposure_plotData }))}
