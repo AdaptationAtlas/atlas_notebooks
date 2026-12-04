@@ -765,8 +765,9 @@ observed_obs_raw = {
   // are functions so their parameters bind in the order the SQL reads them.
   // gaul and mo are numbers from our own lookups, so they stay inline.
   const buildQuery = (level, bind) => {
-    const baseURL    = level === "adm1" ? monthlyAdm1URL : monthlyAdm0URL;
-    const periodsURL = level === "adm1" ? periodsAdm1URL : periodsAdm0URL;
+    const src = observationalSources;
+    const baseURL    = src.base + (level === "adm1" ? src.monthlyAdm1 : src.monthlyAdm0);
+    const periodsURL = src.base + (level === "adm1" ? src.periodsAdm1 : src.periodsAdm0);
     const adminSelect = () => level === "adm1"
       ? "admin1_name AS adminName"
       : `CAST(${bind.value(obsAdmin0Name)} AS VARCHAR) AS adminName`;
@@ -1617,14 +1618,12 @@ GeoTIFF_obs = await import("https://cdn.jsdelivr.net/npm/geotiff@2.1.3/+esm");
 // Shared, cached boundaries; the same files every other notebook draws.
 adminGeo_obs = getAdminBoundaries([0, 1])
 
-admin0_geo_obs = adminGeo_obs.admin0
-
 admin0_feature_obs = {
   const iso3 = obsAdmin0Iso3;
   if (iso3 == null) return null;
   // A country can ship as several admin0 units sharing one iso3 (KEN = Kenya + Ilemi Triangle;
   // also EGY, SDN, SSD). Merge them so the raster fetch and mask cover the whole country.
-  const matches = admin0_geo_obs.features.filter((f) => f.properties.iso3 === iso3);
+  const matches = adminGeo_obs.admin0.features.filter((f) => f.properties.iso3 === iso3);
   if (matches.length === 0) return null;
   if (matches.length === 1) return matches[0];
   const polys = [];
@@ -1644,15 +1643,13 @@ admin0_feature_obs = {
   };
 }
 
-admin1_geo_obs = adminGeo_obs.admin1
-
 // admin1 polygons for the currently-selected admin1Names array.
 // Returns an array (possibly empty). Match is on (iso3, admin1_name).
 admin1_features_obs = {
   if (!admin1Names || admin1Names.length === 0 || obsAdmin0Iso3 == null) return [];
   const iso3 = obsAdmin0Iso3;
   return admin1Names
-    .map((name) => admin1_geo_obs.features.find((f) =>
+    .map((name) => adminGeo_obs.admin1.features.find((f) =>
       f.properties &&
       f.properties.iso3 === iso3 &&
       f.properties.admin1_name === name
@@ -1812,7 +1809,7 @@ recentChangesMap_obs = {
     return html`<div style="padding: 1em; color: #c33;">${countryRaster_obs.error}</div>`;
   }
   const MAX = 600; // the map fits inside a MAX × MAX box
-  const countryAdmin1 = admin1_geo_obs.features.filter((f) => f.properties.iso3 === obsAdmin0Iso3);
+  const countryAdmin1 = adminGeo_obs.admin1.features.filter((f) => f.properties.iso3 === obsAdmin0Iso3);
   const shownFeatures = admin1_features_obs.length > 0
     ? admin1_features_obs
     : countryAdmin1.length > 0 ? countryAdmin1 : [admin0_feature_obs];
@@ -2728,10 +2725,6 @@ renderToDiv = (id, render) => {
 nbData = FileAttachment("/data/climateRationale/nbData.json").json();
 data_obj = nbData.data;
 observationalSources = nbData.observationalSources;
-monthlyAdm0URL = observationalSources.base + observationalSources.monthlyAdm0;
-monthlyAdm1URL = observationalSources.base + observationalSources.monthlyAdm1;
-periodsAdm0URL = observationalSources.base + observationalSources.periodsAdm0;
-periodsAdm1URL = observationalSources.base + observationalSources.periodsAdm1;
 
 // iso3 → gaul0_code of the main country polygon, excluding disputed territories.
 // Precomputed; regenerate with scripts/precompute_mainGaul.sh when GAUL boundaries change.
