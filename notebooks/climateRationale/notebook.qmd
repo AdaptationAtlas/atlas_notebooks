@@ -706,9 +706,8 @@ obsAdmin0Name = (admin0Select[0] && admin0Select[0].translation)
 ```{ojs}
 //| output: false
 // 0 regions → national query; 1+ regions → one admin1 query, faceted by region.
-// Returns the rows plus fetch timing for the chart's status line.
 observed_obs_raw = {
-  const empty = { rows: [], fetchMs: 0, nQueries: 0, source: "none" };
+  const empty = [];
   if (obsAdmin0Iso3 == null) return empty;
   if (!obsVarCodes.includes(climateVarSelect.id)) return empty;  // heat-index placeholder branch
   const gaul = mainGaul.get(obsAdmin0Iso3);
@@ -749,36 +748,24 @@ observed_obs_raw = {
     `;
   };
 
-  // Primary query — adm1 when 1+ admin1s selected, else national.
-  const t0 = performance.now();
   const run = (level) => {
     const bind = createSqlBindings();
     return dbObservational.query(buildQuery(level, bind), bind.params);
   };
   const rows = Array.from(await run(useAdm1 ? "adm1" : "adm0"));
-  let nQueries = 1;
 
   // With "Include National" on and regions selected, also fetch the country series as an extra facet.
   if (useAdm1 && includeAdmin0) {
-    const nationalRows = Array.from(await run("adm0"));
-    rows.push(...nationalRows);
-    nQueries++;
+    rows.push(...(await run("adm0")));
   }
-  const fetchMs = performance.now() - t0;
-
-  return {
-    rows,
-    fetchMs,
-    nQueries,
-    source: useAdm1 ? (includeAdmin0 ? "adm1 + national overlay" : "adm1") : "national",
-  };
+  return rows;
 }
 
 // Baseline { mean, sd, n } per admin, over the selected baseline period.
 baselines_obs = {
   const byAdmin = new Map();
   const { start, end } = baselineYears_obs;
-  for (const row of observed_obs_raw.rows) {
+  for (const row of observed_obs_raw) {
     if (row.year < start || row.year > end) continue;
     if (!byAdmin.has(row.adminName)) byAdmin.set(row.adminName, []);
     byAdmin.get(row.adminName).push(row.value_mean);
@@ -800,7 +787,7 @@ adminNames_obs = {
   return names;
 }
 
-observed_obs = observed_obs_raw.rows.map((d) => {
+observed_obs = observed_obs_raw.map((d) => {
   const base = baselines_obs.get(d.adminName) ?? { mean: 0, sd: 0, n: 0 };
   const v = useAnomaly_obs ? d.value_mean - base.mean : d.value_mean;
   const z = base.sd > 0 ? (d.value_mean - base.mean) / base.sd : 0;
@@ -1408,13 +1395,6 @@ recentChanges_obs = {
     columns: ["adminName", "year", "month", "value_mean", "value_plot", "z", "cls"],
   });
 
-  // Fetch-time readout, useful for spotting slow queries.
-  const fetchSec = (observed_obs_raw.fetchMs / 1000).toFixed(2);
-  const nObsRows = observed_obs.length;
-  const status = html`<div style="font-size: 0.82em; color: ${clr.muted}; margin-bottom: 4px;">
-    data fetch ${fetchSec}s · ${nObsRows} rows · ${observed_obs_raw.nQueries} ${observed_obs_raw.nQueries === 1 ? "query" : "queries"} · source: ${observed_obs_raw.source}
-  </div>`;
-
   // Chart and legend share one wrapper; the trend badges and qualifier render below it.
 
   // "About this plot": methods and reading guidance. SPEI gets an extra section.
@@ -1432,7 +1412,7 @@ recentChanges_obs = {
   );
   const plotCaption = multiLineText(plotCaptionParas, "atlasFigCaption");
 
-  return html`<div>${status}${chartAndLegend}${captionDetails(plotCaption, undefined, downloadBtn)}${trendBadge}${ipccQualifier}</div>`;
+  return html`<div>${chartAndLegend}${captionDetails(plotCaption, undefined, downloadBtn)}${trendBadge}${ipccQualifier}</div>`;
 }
 
 recentChanges_obs_caption = {
@@ -1683,7 +1663,6 @@ countryRaster_obs = {
 
   const bbox = paddedBounds_obs(f);
   const cogUrl = cogURL_for_obs({ variable: climateVarSelect.id, season: seasonSelect.season, stat: mapStat_obs });
-  const t0 = performance.now();
 
   try {
     const tiff = await GeoTIFF_obs.fromUrl(cogUrl);
@@ -1727,7 +1706,6 @@ countryRaster_obs = {
       bbox: actualBbox,
       noData,
       cogUrl,
-      fetchMs: performance.now() - t0,
     };
   } catch (e) {
     console.error("countryRaster_obs fetch", e);
@@ -1878,14 +1856,6 @@ recentChangesMap_obs = {
   const mapStack = html`<div style="position: relative; width: ${W}px;">${display}${svg.node()}</div>`;
   const mapAndLegend = html`<div>${mapStack}${legend}</div>`;
 
-  const statLabel = mapStat_obs === "mean" ? "1991-2020 mean"
-    : mapStat_obs === "sd" ? "1991-2020 interannual variability" : `1991-2020 ${mapStat_obs}`;
-  const rampLabel = `${dynamic ? "dynamic" : "fixed"}${nClasses ? `, ${nClasses} classes` : ""}`;
-  const rangeStr = vMax > -Infinity ? `data range [${vMin.toFixed(2)}, ${vMax.toFixed(2)}]` : "no valid pixels";
-  const status = html`<div style="font-size: 0.85em; color: ${clr.muted}; margin-bottom: 4px; min-height: 1.2em;">${
-    `${variable} ${seasonSelect.season} (${statLabel}) for ${renderLabel} · country fetch ${(countryRaster_obs.fetchMs / 1000).toFixed(1)}s · sub-window ${sw}×${sh} → ${W}×${H} · ${rangeStr} · ramp: ${rampLabel} · ${mapSmooth_obs ? "smoothed" : "raster cells"}`
-  }</div>`;
-
   const slug = (renderLabel || "map").replace(/[^a-zA-Z0-9._-]+/g, "_");
   const downloadBtn = dlButtons(mapAndLegend, { filename: `obs_map_${variable}_${seasonSelect.season}_${mapStat_obs}_${slug}` });
 
@@ -1900,7 +1870,7 @@ recentChangesMap_obs = {
   }
   const mapCaption = multiLineText(mapCaptionParas, "atlasFigCaption");
 
-  return html`<div>${status}${mapAndLegend}${captionDetails(mapCaption, undefined, downloadBtn)}</div>`;
+  return html`<div>${mapAndLegend}${captionDetails(mapCaption, undefined, downloadBtn)}</div>`;
 }
 ```
 
