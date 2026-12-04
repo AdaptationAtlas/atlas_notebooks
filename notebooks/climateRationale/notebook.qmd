@@ -1593,16 +1593,6 @@ admin1_features_obs = {
       f.properties &&
       f.properties.iso3 === iso3 &&
       f.properties.admin1_name === name
-speiRamp_obs = [
-  { at: 0.5, rgb: [247, 252, 245] },
-  { at: 0.7, rgb: [199, 233, 192] },
-  { at: 0.9, rgb: [161, 217, 155] },
-  { at: 1.0, rgb: [254, 224, 144] },
-  { at: 1.1, rgb: [253, 174,  97] },
-  { at: 1.3, rgb: [244, 109,  67] },
-  { at: 1.5, rgb: [165,   0,  38] },
-];
-
     ))
     .filter((f) => f != null);
 }
@@ -1623,6 +1613,16 @@ mapStat_obs = isSPEI_obs ? "sd" : "mean";
 
 ```{ojs}
 //| output: false
+speiRamp_obs = [
+  { at: 0.5, rgb: [247, 252, 245] },
+  { at: 0.7, rgb: [199, 233, 192] },
+  { at: 0.9, rgb: [161, 217, 155] },
+  { at: 1.0, rgb: [254, 224, 144] },
+  { at: 1.1, rgb: [253, 174,  97] },
+  { at: 1.3, rgb: [244, 109,  67] },
+  { at: 1.5, rgb: [165,   0,  38] },
+];
+
 ramps_obs = ({
   TAVG: [
     { at:  0, rgb: [ 68,   1,  84] },
@@ -4332,149 +4332,70 @@ treemap_agProduction = () => {
 ```
 
 ```{ojs}
-function createStackedBarChart({
-  data,
-  // Required field mappings
-  xField = "percentage", // Field for bar width
-  yField = "admin0_name", // Field for faceting/grouping
-  fillField = "sector", // Field for coloring segments
-
-  // Chart dimensions
-  width,
-  heightPerRow = 100,
-
-  // Color configuration
-  fillColors = {},
-  fillLabelFormatter = (d) => d,
-
-  // Labels and text
-  title = "",
-  caption = "",
-
-  // Text formatting
-  textFormatter = (d) => `${d[xField].toFixed(1)}%`,
-
-  // Tooltip configuration
-  channels = {}, // Custom channels for tooltips
-  tooltipFormat = {}, // Which fields to show in tooltip
-}) {
-  const _data = data.filter((d) => d[xField] != null && d[fillField] != null);
-
-  // Calculate number of unique groups for height
-  const uniqueGroups = new Set(_data.map((d) => d[yField]));
-  const numGroups = uniqueGroups.size;
-
-  // Setup color scale
-  const dataCategories = new Set(_data.map((d) => d[fillField]));
-  const fillDomain = Object.keys(fillColors).filter((k) =>
-    dataCategories.has(k),
-  );
-  const fillRange = fillDomain.map((d) => fillColors[d]);
-  const colorScale = d3.scaleOrdinal().domain(fillDomain).range(fillRange);
-
-  const marks = [
-    Plot.barX(
-      _data,
-      Plot.stackX({
-        x: xField,
-        y: yField,
-        fill: (d) => d[fillField],
-        channels: channels,
-        tip: {
-          dy: 6,
-          format: {
-            fill: false,
-            x: false,
-            y: false,
-            ...tooltipFormat,
-          },
-        },
-      }),
-    ),
-    Plot.textX(
-      _data.filter((d) => d[xField] > 3), //Assume labels under 1% are too small to show well
-      Plot.stackX({
-        x: xField,
-        y: yField,
-        text: textFormatter,
-        fill: "#fff",
-        fontWeight: "bold",
-      }),
-    ),
-  ];
+// Horizontal bars of shares that add to 100%, one row per `y`, coloured by `fill`.
+function shareBars({ data, x, y, fill, colors, title, valueLabel }) {
+  const _data = data.filter((d) => d[x] != null && d[fill] != null);
+  const present = new Set(_data.map((d) => d[fill]));
+  const domain = Object.keys(colors).filter((k) => present.has(k));
+  const share = (d) => `${d[x].toFixed(1)}%`;
 
   return Plot.plot({
-    style: {
-      overflow: "visible",
-    },
+    style: { overflow: "visible" },
     subtitle: title,
-    caption,
     width,
-    height: heightPerRow * numGroups,
-    x: {
-      axis: null,
-    },
-    y: {
-      label: null,
-      tickSize: 0,
-    },
-    color: {
-      domain: fillDomain,
-      range: fillRange,
-      legend: true,
-      label: fillLabelFormatter,
-    },
-    marks,
+    height: 100 * new Set(_data.map((d) => d[y])).size,
+    x: { axis: null },
+    y: { label: null, tickSize: 0 },
+    color: { domain, range: domain.map((k) => colors[k]), legend: true },
+    marks: [
+      Plot.barX(
+        _data,
+        Plot.stackX({
+          x,
+          y,
+          fill: (d) => d[fill],
+          channels: {
+            share: { value: share, label: valueLabel },
+            group: { value: fill, label: "Group" },
+            country: { value: (d) => countryName(d.iso3), label: "Country" },
+          },
+          tip: { dy: 6, format: { fill: false, x: false, y: false } },
+        }),
+      ),
+      // Segments under 3% are too narrow for a label.
+      Plot.textX(
+        _data.filter((d) => d[x] > 3),
+        Plot.stackX({ x, y, text: share, fill: "#fff", fontWeight: "bold" }),
+      ),
+    ],
   });
 }
 ```
 
 ```{ojs}
-gdpBar_keyFacts = () => {
-  return createStackedBarChart({
+gdpBar_keyFacts = () =>
+  shareBars({
     data: gdp_plotData.filter((d) => d.sector !== "total"),
-    xField: "pct_of_total",
-    yField: "iso3",
-    fillField: "sector",
-    width: width,
-    fillColors: {
+    x: "pct_of_total",
+    y: "iso3",
+    fill: "sector",
+    colors: {
       agriculture: "#74B95A",
       industry: "#8C3E5F",
       manufacturing: "#B34E65",
       services: "#523D4E",
     },
-    fillLabelFormatter: (d) => (d) => d.toUpperCase(),
     title: "Country GDP by Sector",
-    channels: {
-      pct: {
-        value: "pct_of_total",
-        label: "% of GDP",
-      },
-      group: {
-        value: "sector",
-        label: "Sector",
-      },
-      admin0: {
-        value: (d) => countryName(d.iso3),
-        label: "Country",
-      },
-    },
-    tip: {
-      pct: true,
-      group: true,
-      admin0: true,
-    },
+    valueLabel: "% of GDP",
   });
-};
 
-areaBar_keyFacts = () => {
-  return createStackedBarChart({
-    data: landuse_plotData.filter((d) => d.sector !== "total"),
-    xField: "ha_pct",
-    yField: "iso3",
-    fillField: "sub_group",
-    width: width,
-    fillColors: {
+areaBar_keyFacts = () =>
+  shareBars({
+    data: landuse_plotData,
+    x: "ha_pct",
+    y: "iso3",
+    fill: "sub_group",
+    colors: {
       "Permanent meadows and pastures": "#E8C654",
       Cropland: "#E0A810",
       "Naturally regenerating forest": "#4C843A",
@@ -4482,66 +4403,20 @@ areaBar_keyFacts = () => {
       "Other land": "#955D7C",
       "Land used for aquaculture": "#4FB5B7",
     },
-    fillLabelFormatter: (d) => (d) => d.toUpperCase(),
     title: "Country Land Use by Sector",
-    channels: {
-      pct: {
-        value: "ha_pct",
-        label: "% of area",
-      },
-      group: {
-        value: "sub_group",
-        label: "Group",
-      },
-      admin0: {
-        value: (d) => countryName(d.iso3),
-        label: "Country",
-      },
-    },
-    tip: {
-      pct: true,
-      group: true,
-      admin0: true,
-    },
+    valueLabel: "% of area",
   });
-};
-```
 
-```{ojs}
-povBar_keyFacts = () => {
-  return createStackedBarChart({
+povBar_keyFacts = () =>
+  shareBars({
     data: pov_plotData,
-    xField: "pov_rate",
-    yField: "adminName",
-    fillField: "group",
-    width: width,
-    fillColors: {
-      in_poverty: "#EC5A47",
-      not_poverty: "#F4BB21",
-    },
-    fillLabelFormatter: (d) => (d) => d.toUpperCase(),
+    x: "pov_rate",
+    y: "adminName",
+    fill: "group",
+    colors: { in_poverty: "#EC5A47", not_poverty: "#F4BB21" },
     title: "Poverty Rates",
-    channels: {
-      rate: {
-        value: (d) => d.pov_rate + "%",
-        label: "% of population",
-      },
-      group: {
-        value: "group",
-        label: "Group",
-      },
-      admin0: {
-        value: (d) => countryName(d.iso3),
-        label: "Country",
-      },
-    },
-    tip: {
-      rate: true,
-      group: true,
-      admin0: true,
-    },
+    valueLabel: "% of population",
   });
-};
 ```
 
 ### Production Trends
