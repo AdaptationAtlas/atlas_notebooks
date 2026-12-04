@@ -3112,42 +3112,28 @@ function applyZ(data, baseline, groupKeys, field = "mean") {
   return result;
 }
 
-zThresholds = new Object({
-  extreme_low: (z) => z <= -2,
-  unusual_low: (z) => z > -2 && z <= -1,
-  unusual_high: (z) => z >= 1 && z < 2,
-  extreme_high: (z) => z >= 2,
-});
+eventCategories = ["extreme_low", "unusual_low", "unusual_high", "extreme_high"];
 
-function classifyZ(z) {
-  return Object.keys(zThresholds).find((k) => zThresholds[k](z)) || null;
-}
+// A year is unusual beyond ±1 baseline standard deviation and extreme beyond ±2.
+classifyZ = d3.scaleThreshold([-2, -1, 1, 2], ["extreme_low", "unusual_low", null, "unusual_high", "extreme_high"]);
 
-function aggregateEvents(data, scenario_name) {
-  const groups = new Map();
-
-  for (const d of data) {
-    const key = `${d.iso3}|${d.admin0_name}|${d.admin1_name}|${d.hazard}|${d.season}|${d.scenario}`;
-
-    if (!groups.has(key)) {
-      groups.set(key, {
-        iso3: d.iso3,
-        admin0: d.admin0_name,
-        admin1: d.admin1_name,
-        adminName: d.adminName,
-        hazard: d.hazard,
-        scenario: d.scenario || scenario_name,
-        ...Object.fromEntries(Object.keys(zThresholds).map((k) => [k, 0])),
-      });
-    }
-
-    const group = groups.get(key);
-    const category = classifyZ(d.z);
-
-    if (category) group[category] += 1;
-  }
-
-  return Array.from(groups.values());
+// One row per admin × hazard × season × scenario × category, counting the years in each.
+function countEvents(data, scenarioName) {
+  const key = (d) => [d.iso3, d.admin1_name, d.hazard, d.season, d.scenario].join("|");
+  return d3.groups(data, key).flatMap(([, rows]) => {
+    const { iso3, admin0_name, admin1_name, adminName, hazard, scenario } = rows[0];
+    const counts = d3.rollup(rows, (v) => v.length, (d) => classifyZ(d.z));
+    return eventCategories.map((category) => ({
+      iso3,
+      admin0_name,
+      admin1_name,
+      scenario: scenario || scenarioName,
+      adminName,
+      hazard,
+      category,
+      num_events: counts.get(category) ?? 0,
+    }));
+  });
 }
 
 extremeEvents_plotData = {
@@ -3162,28 +3148,8 @@ extremeEvents_plotData = {
   const baseline = buildBaseline(baseline_plotData, baselineKeys);
 
   const historicZ = applyZ(baseline_plotData, baseline, baselineKeys);
-  const historicData = aggregateEvents(historicZ, "historical");
-
   const futureZ = applyZ(futureProjections_plotData, baseline, baselineKeys);
-  const futureData = aggregateEvents(futureZ);
-
-  const data = [...historicData, ...futureData];
-
-  const longData = data.flatMap((d) =>
-    ["extreme_low", "unusual_low", "unusual_high", "extreme_high"].map(
-      (category) => ({
-        iso3: d.iso3,
-        admin0_name: d.admin0,
-        admin1_name: d.admin1,
-        scenario: d.scenario,
-        adminName: d.adminName,
-        hazard: d.hazard,
-        category,
-        num_events: d[category] || 0,
-      }),
-    ),
-  );
-  return longData;
+  return [...countEvents(historicZ, "historical"), ...countEvents(futureZ)];
 }
 ```
 
@@ -3524,12 +3490,9 @@ exposureInsight = (iso3) => {
   const country = countryName(iso3);
 
   const getTopCategory = (data) => {
-    const categoryTotals = data.reduce((acc, d) => {
-      acc[d.category] = (acc[d.category] || 0) + d.value;
-      return acc;
-    }, {});
+    const categoryTotals = d3.rollup(data, (v) => d3.sum(v, (d) => d.value), (d) => d.category);
 
-    return Object.entries(categoryTotals).reduce(
+    return [...categoryTotals].reduce(
       (max, [category, total]) =>
         total > max.total ? { category, total } : max,
       { category: null, total: 0 },
@@ -3683,19 +3646,15 @@ extremeEventsInsight = (iso3) => {
     ssp585: 4,
   };
 
+  // { scenario: { category: events } }
   const toScenarioSummary = (rows) =>
-    rows.reduce((acc, d) => {
-      if (!acc[d.scenario]) {
-        acc[d.scenario] = {
-          unusual_low: 0,
-          extreme_low: 0,
-          unusual_high: 0,
-          extreme_high: 0,
-        };
-      }
-      acc[d.scenario][d.category] += d.num_events;
-      return acc;
-    }, {});
+    Object.fromEntries(
+      d3.rollup(
+        rows,
+        (v) => Object.fromEntries(d3.rollup(v, (g) => d3.sum(g, (d) => d.num_events), (d) => d.category)),
+        (d) => d.scenario,
+      ),
+    );
 
   const buildInsight = (rows, adminName, template) => {
     if (!rows.length) return null;
@@ -3883,11 +3842,7 @@ climateProjectionInsight = (iso3) => {
     if (!rows.length) return null;
 
     // group by scenario
-    const byScenario = rows.reduce((acc, d) => {
-      acc[d.scenario] = acc[d.scenario] || [];
-      acc[d.scenario].push(d);
-      return acc;
-    }, {});
+    const byScenario = Object.fromEntries(d3.group(rows, (d) => d.scenario));
 
     const scenarios = Object.keys(byScenario);
     if (!scenarios.length) return null;
@@ -4008,11 +3963,7 @@ climateProjectionInsight = (iso3) => {
   const buildAdminSummary = (rows, adminName) => {
     if (!rows.length) return null;
 
-    const byScenario = rows.reduce((acc, d) => {
-      acc[d.scenario] = acc[d.scenario] || [];
-      acc[d.scenario].push(d);
-      return acc;
-    }, {});
+    const byScenario = Object.fromEntries(d3.group(rows, (d) => d.scenario));
 
     const scenarios = Object.keys(byScenario);
     const comparePair =
@@ -5282,7 +5233,7 @@ bars_extremeEvents = () => {
   const categories =
     _tails === "high-only"
       ? ["unusual_high", "extreme_high"]
-      : ["extreme_low", "unusual_low", "unusual_high", "extreme_high"];
+      : eventCategories;
 
   const interp =
     paletteInterpMap[paletteExtreme];
@@ -5455,29 +5406,11 @@ stackbars_hazardExposure = () => {
 
   let dataForAggregation;
   if (!prod_type) {
-    const grouped = d3.rollup(
-      baseFiltered,
-      (v) => ({
-        value: d3.sum(v, (d) => d.value),
-        iso3: v[0].iso3,
-        admin1_name: v[0].admin1_name,
-      }),
-      (d) =>
-        `${d.adminName}|${d.category}|${d.timeframe}|${d.scenario}|${d.hazard}`,
-    );
-
-    dataForAggregation = Array.from(grouped, ([key, data]) => {
-      const [adminName, category, timeframe, scenario, hazard] = key.split("|");
-      return {
-        adminName,
-        iso3: data.iso3,
-        admin1_name: data.admin1_name,
-        crop: category,
-        timeframe,
-        scenario,
-        hazard,
-        value: data.value,
-      };
+    const key = (d) => [d.adminName, d.category, d.timeframe, d.scenario, d.hazard].join("|");
+    dataForAggregation = d3.groups(baseFiltered, key).map(([, rows]) => {
+      const { adminName, iso3, admin1_name, category, timeframe, scenario, hazard } = rows[0];
+      const value = d3.sum(rows, (d) => d.value);
+      return { adminName, iso3, admin1_name, crop: category, timeframe, scenario, hazard, value };
     });
   } else {
     dataForAggregation = baseFiltered.filter((d) => d.category === prod_type);
