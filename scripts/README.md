@@ -35,3 +35,13 @@ Repository automation scripts are organized by purpose.
   - Optionally pass a previous version of `notebook.qmd` as the first argument
     to compare chart specifications, captions, badges, and export data against
     that version. This checks rendering inputs, not browser layout.
+
+- `scripts/tests/checkObservedMap.ts`
+  - Purpose: verify that map annotation controls leave raster preparation and
+    colouring untouched, palettes only recolour, and smoothing only redraws the
+    display canvas. Covers selected regions, no-data pixels, constant rasters,
+    SPEI, and recovery after a failed fetch using synthetic raster data.
+  - Run: `quarto run scripts/tests/checkObservedMap.ts`
+  - Optionally pass a previous version of `notebook.qmd` to compare pixel bytes,
+    canvas drawing commands, SVG attributes, legends, captions, and export
+    options. Uses real D3 calculations with drawing recorders, not a browser.

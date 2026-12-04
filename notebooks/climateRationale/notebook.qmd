@@ -1761,21 +1761,21 @@ countryRaster_obs = {
 ```
 
 ```{ojs}
-recentChangesMap_obs = {
-  if (countryRaster_obs.error) {
-    return html`<div style="padding: 1em; color: ${clr.extreme};">${countryRaster_obs.error}</div>`;
-  }
-  const MAX = 600; // the map fits inside a MAX × MAX box
+//| output: false
+// Reactive stages: region geometry → crop → colours → pixels → display.
+// Annotation controls only redraw the SVG overlay; no manual cache is needed.
+observedMapArea_obs = {
   const countryAdmin1 = adminGeo_obs.admin1.features.filter((f) => f.properties.iso3 === obsAdmin0Iso3);
   const shownFeatures = admin1_features_obs.length > 0
     ? admin1_features_obs
-    : countryAdmin1.length > 0 ? countryAdmin1 : [admin0_feature_obs];
+    : countryAdmin1.length > 0 ? countryAdmin1 : admin0_feature_obs ? [admin0_feature_obs] : [];
   const shown = { type: "FeatureCollection", features: shownFeatures };
-  const renderLabel =
-    admin1_features_obs.length === 0 ? obsAdmin0Name :
-    admin1_features_obs.length === 1 ? `${admin1_features_obs[0].properties.admin1_name}, ${obsAdmin0Name}` :
-    `${obsAdmin0Name} (${admin1_features_obs.length} regions)`;
+  return { countryAdmin1, shown };
+}
 
+observedMapRaster_obs = {
+  if (countryRaster_obs.error) return null;
+  const { shown } = observedMapArea_obs;
   // Crop the country raster to the shown regions.
   const { data, w: cw, h: ch, bbox: cb, noData } = countryRaster_obs;
   const xRes = (cb.xmax - cb.xmin) / cw, yRes = (cb.ymax - cb.ymin) / ch;
@@ -1794,8 +1794,19 @@ recentChangesMap_obs = {
       values[row * sw + col] = !isFinite(v) || v === noData || v <= -9999 ? NaN : v;
     }
   }
-  const [vMin, vMax] = d3.extent(values.filter(Number.isFinite));
+  const [vMin, vMax] = d3.extent(values);
 
+  // Map geometry depends on the crop, not its colours or annotation controls.
+  const MAX = 600;
+  const k = Math.min(MAX / (sw * xRes), MAX / (sh * yRes));
+  const W = Math.round(sw * xRes * k), H = Math.round(sh * yRes * k);
+  const projection = d3.geoIdentity().reflectY(true).scale(k).translate([-box.xmin * k, box.ymax * k]);
+  return { values, sw, sh, vMin, vMax, W, H, projection };
+}
+
+observedMapColours_obs = {
+  if (!observedMapRaster_obs) return null;
+  const { vMin, vMax } = observedMapRaster_obs;
   // Colour: the variable's stops, optionally repainted and rescaled to the visible data.
   const baseStops = ramps_obs[climateVarSelect.id] ?? ramps_obs.TAVG;
   const palette = {
@@ -1817,7 +1828,14 @@ recentChangesMap_obs = {
   const classColors = d3.range(nClasses).map((k) => ramp(lo + ((k + 0.5) / nClasses) * (hi - lo)));
   const color = nClasses ? d3.scaleQuantize([lo, hi], classColors) : ramp;
 
-  // Raster: paint each cell once, then draw it scaled and clipped to the shown regions.
+  return { color, stops, lo, hi, nClasses, classColors };
+}
+
+observedMapPixels_obs = {
+  if (!observedMapRaster_obs) return null;
+  const { values, sw, sh } = observedMapRaster_obs;
+  const { color } = observedMapColours_obs;
+  // Offscreen native-resolution canvas. Only a new crop or colour scale repaints pixels.
   const cells = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
   const cellsCtx = cells.getContext("2d");
   const img = cellsCtx.createImageData(sw, sh);
@@ -1828,9 +1846,13 @@ recentChangesMap_obs = {
   });
   cellsCtx.putImageData(img, 0, 0);
 
-  const k = Math.min(MAX / (sw * xRes), MAX / (sh * yRes));
-  const W = Math.round(sw * xRes * k), H = Math.round(sh * yRes * k);
-  const projection = d3.geoIdentity().reflectY(true).scale(k).translate([-box.xmin * k, box.ymax * k]);
+  return cells;
+}
+
+observedMapCanvas_obs = {
+  if (!observedMapRaster_obs) return null;
+  const { W, H, projection } = observedMapRaster_obs;
+  const { shown } = observedMapArea_obs;
   const display = Object.assign(document.createElement("canvas"), { width: W, height: H });
   Object.assign(display.style, {
     display: "block", border: `1px solid ${clr.light}`, background: clr.light,
@@ -1842,8 +1864,15 @@ recentChangesMap_obs = {
   ctx.beginPath();
   d3.geoPath(projection, ctx)(shown);
   ctx.clip("evenodd");
-  ctx.drawImage(cells, 0, 0, W, H);
+  ctx.drawImage(observedMapPixels_obs, 0, 0, W, H);
 
+  return display;
+}
+
+observedMapOverlay_obs = {
+  if (!observedMapRaster_obs) return null;
+  const { W, H, projection } = observedMapRaster_obs;
+  const { countryAdmin1 } = observedMapArea_obs;
   // Boundaries, selection, ticks and labels on an SVG over the canvas.
   const path = d3.geoPath(projection);
   const lineW = plotLineWidth || 1.5;
@@ -1884,13 +1913,20 @@ recentChangesMap_obs = {
     }
   }
 
+  return svg.node();
+}
+
+observedMapLegend_obs = {
+  if (!observedMapRaster_obs) return null;
+  const { W } = observedMapRaster_obs;
+  const { stops, lo, hi, nClasses, classColors } = observedMapColours_obs;
   const variable = climateVarSelect.id;
   const unit = variable === "PTOT" ? "mm" : variable.startsWith("SPEI") ? (mapStat_obs === "sd" ? "σ (z)" : "z") : "°C";
   const legendTitle = variable.startsWith("SPEI") && mapStat_obs === "sd"
     ? `${variable} — interannual variability (σ across 1991–2020, z-score units)`
     : `${variable} (${mapStat_obs}) — ${unit}`;
   const tickFormat = (v) => (Math.abs(v) >= 10 ? d3.format(".0f")(v) : d3.format(".1f")(v));
-  const legend = Plot.legend({
+  return Plot.legend({
     width: Math.max(W, 320),
     label: legendTitle,
     tickFormat,
@@ -1898,13 +1934,9 @@ recentChangesMap_obs = {
       ? { type: "threshold", domain: d3.range(1, nClasses).map((k) => lo + (k / nClasses) * (hi - lo)), range: classColors }
       : { type: "linear", domain: stops.map((s) => s.at), range: stops.map((s) => s.color) },
   });
+}
 
-  const mapStack = html`<div style="position: relative; width: ${W}px;">${display}${svg.node()}</div>`;
-  const mapAndLegend = html`<div>${mapStack}${legend}</div>`;
-
-  const slug = (renderLabel || "map").replace(/[^a-zA-Z0-9._-]+/g, "_");
-  const downloadBtn = dlButtons(mapAndLegend, { filename: `obs_map_${variable}_${seasonSelect.season}_${mapStat_obs}_${slug}` });
-
+observedMapCaption_obs = {
   const mapCaptionParas = [
     html`Source data: <strong>CHIRPS v3</strong> for precipitation and <strong>CHIRTS-ERA5</strong> for temperature, downsampled to a Cloud-Optimized GeoTIFF (COG) of the 1991–2020 mean per (variable × season). Region boundaries are GAUL 2024, simplified to a vector tile-friendly resolution.`,
     html`See <a href="#methods-climate-data">Methods → Climate data sources</a> and <a href="#methods-observational-uncertainty">Methods → Observational uncertainty</a> for product details and known caveats.`,
@@ -1914,10 +1946,32 @@ recentChangesMap_obs = {
       html`For SPEI the map shows the <em>standard deviation</em> of the annual SPEI series over 1991–2020 (the SPEI mean is ~0 by construction, since SPEI is standardised against its own reference window). Darker reds mark regions where SPEI swings more widely across years — i.e. more variable drought conditions.`,
     );
   }
-  const mapCaption = multiLineText(mapCaptionParas, "atlasFigCaption");
-
-  return html`<div>${mapAndLegend}${captionDetails(mapCaption, undefined, downloadBtn)}</div>`;
+  return multiLineText(mapCaptionParas, "atlasFigCaption");
 }
+
+```
+
+```{ojs}
+recentChangesMap_obs = {
+  if (countryRaster_obs.error) {
+    return html`<div style="padding: 1em; color: ${clr.extreme};">${countryRaster_obs.error}</div>`;
+  }
+  const { W } = observedMapRaster_obs;
+  const variable = climateVarSelect.id;
+  const renderLabel =
+    admin1_features_obs.length === 0 ? obsAdmin0Name :
+    admin1_features_obs.length === 1 ? `${admin1_features_obs[0].properties.admin1_name}, ${obsAdmin0Name}` :
+    `${obsAdmin0Name} (${admin1_features_obs.length} regions)`;
+
+  const mapStack = html`<div style="position: relative; width: ${W}px;">${observedMapCanvas_obs}${observedMapOverlay_obs}</div>`;
+  const mapAndLegend = html`<div>${mapStack}${observedMapLegend_obs}</div>`;
+
+  const slug = (renderLabel || "map").replace(/[^a-zA-Z0-9._-]+/g, "_");
+  const downloadBtn = dlButtons(mapAndLegend, { filename: `obs_map_${variable}_${seasonSelect.season}_${mapStat_obs}_${slug}` });
+
+  return html`<div>${mapAndLegend}${captionDetails(observedMapCaption_obs, undefined, downloadBtn)}</div>`;
+}
+
 ```
 
 ```{ojs}
