@@ -781,7 +781,7 @@ observed_obs_raw = {
       ? "admin1_name AS adminName"
       : `CAST(${bind.value(obsAdmin0Name)} AS VARCHAR) AS adminName`;
     const admin1Filter = () => level === "adm1"
-      ? `AND admin1_name IN (${bind.list(admin1Names)})`
+      ? `AND ${sqlIn(bind, "admin1_name", admin1Names)}`
       : "";
     if (isSPEI_obs) {
       const mo = seasonLastMonth[season];
@@ -2733,16 +2733,17 @@ import { generateDB, wrapTickLabel } from "/notebooks/climateRationale/climate_r
 // SQL fragments for createSqlBindings(). Call them inside the query template, in
 // the order they appear, so the parameters line up with their placeholders.
 
-// `=` for one value: DuckDB-WASM pruned row groups poorly on a one-value IN list.
+// `=` joined by OR, never `IN (…)`: DuckDB-WASM stops skipping row groups on a bound or
+// one-value IN list (about 80 s against 15 s for a cold query on these files).
 sqlIn = (bind, field, values) =>
-  values.length === 1
-    ? `${field} = ${bind.value(values[0])}`
-    : `${field} IN (${bind.list(values)})`;
+  values.length
+    ? `(${values.map((v) => `${field} = ${bind.value(v)}`).join(" OR ")})`
+    : "FALSE";
 
 // The selected regions plus the country's own row (NULL admin1_name).
 sqlAdmin1 = (bind, names) =>
   names.length
-    ? `(admin1_name IN (${bind.list(names)}) OR admin1_name IS NULL)`
+    ? `(${sqlIn(bind, "admin1_name", names)} OR admin1_name IS NULL)`
     : "admin1_name IS NULL";
 
 sqlSeason = (bind, season) =>
@@ -2931,11 +2932,8 @@ pov_plotData = {
         ('not_poverty')
     ) AS g(group_name)
     WHERE 1=1
-    AND iso3 IN (${bind.list(admin0Iso3)})
-    AND (
-     admin1_name IN (${bind.list(admin1Names)})
-     OR admin1_name IS NULL
-    )
+    AND ${sqlIn(bind, "iso3", admin0Iso3)}
+    AND ${sqlAdmin1(bind, admin1Names)}
   `, bind.params);
 
   return withAdminName(resp)
@@ -2955,11 +2953,8 @@ exposure_plotData = {
     2020 AS value_year
   FROM exposure
     WHERE 1=1
-    AND iso3 IN (${bind.list(admin0Iso3)})
-    AND (
-     admin1_name IN (${bind.list(admin1Names)})
-     OR admin1_name IS NULL
-    )
+    AND ${sqlIn(bind, "iso3", admin0Iso3)}
+    AND ${sqlAdmin1(bind, admin1Names)}
   `, bind.params);
   const cropData = resp.map((row) => {
     const category = cropCategoryMap.get(row.crop) || "other";
@@ -3435,7 +3430,7 @@ hazardExposure_dataAll = {
     FROM read_parquet('${hazardExposureURL}')
     where 1=1
     AND admin2_name IS NULL
-    AND hazard_vars IN (${bind.list(_hazardVars)})
+    AND ${sqlIn(bind, "hazard_vars", _hazardVars)}
     AND severity = ${bind.value(hazardSeverity)}
     AND exposure_unit = 'nominal-usd-2021'
     AND crop != 'generic-crop'
