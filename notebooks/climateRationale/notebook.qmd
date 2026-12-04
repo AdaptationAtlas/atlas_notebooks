@@ -1923,9 +1923,6 @@ renderToDiv("recent-changes-map-wrap", () => recentChangesMap_obs);
 
 ### `{ojs} nbText.general.quickInsight`
 
-<!-- TODO: seasonInsight() and climateInsight() still read the model hindcast (1995-2014),
-while the chart above shows observations (1991-2020). Re-point them to observed_obs. -->
-
 ```{ojs}
 seasonInsight();
 ```
@@ -3490,90 +3487,67 @@ exposureInsight = (iso3) => {
 ### Insights - recentChanges
 
 ```{ojs}
+// Observed mean temperature and rainfall for the selected country, regions and season.
+// The Recent Changes quick insight describes these, so it matches the chart above it.
+observedInsight_data = {
+  const gaul = mainGaul.get(obsAdmin0Iso3);
+  if (gaul == null) return [];
+  const fetchSeries = (file, byRegion) => {
+    const bind = createSqlBindings();
+    return dbObservational.query(`
+      SELECT ${byRegion ? "admin1_name" : "NULL"} AS admin1_name, variable, year, value_mean
+      FROM read_parquet('${observationalSources.base + file}')
+      WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
+        AND gaul0_code = ${gaul}
+        ${byRegion ? `AND ${sqlIn(bind, "admin1_name", admin1Names)}` : ""}
+        AND ${sqlIn(bind, "variable", ["TAVG", "PTOT"])}
+        AND period = ${bind.value(seasonSelect.season)}
+        AND value_mean IS NOT NULL AND isfinite(value_mean)
+    `, bind.params);
+  };
+  const country = await fetchSeries(observationalSources.periodsAdm0, false);
+  const regions = admin1Names.length ? await fetchSeries(observationalSources.periodsAdm1, true) : [];
+  return [...country, ...regions];
+}
+
 climateInsight = (iso3) => {
-  const climateTemplates = {
-    temperature: nbText.sections.recentChanges.quickInsight.temp,
-    precipitation: nbText.sections.recentChanges.quickInsight.precip,
-  };
-  const climateData = recentChanges_data;
-  const country = countryName(iso3);
-  const alsoNote = _lang(general_translations.alsoNote);
+  const templates = nbText.sections.recentChanges.quickInsight;
 
-  const countryData = climateData.filter(
-    (d) => d.iso3 === iso3 && !d.admin1_name,
-  );
-
-  const adminData = climateData.filter((d) => d.iso3 === iso3 && d.admin1_name);
-
-  const buildInsight = (data, adminName) => {
-    const tempData = data.filter((d) => d.hazard === "TAVG");
-    const precipData = data.filter((d) => d.hazard === "PTOT");
-
-    const tempTrend = climateDataTools.getTrend(tempData);
-    const precipTrend = climateDataTools.getTrend(precipData);
-
-    const tempPart = tempTrend
-      ? Lang.reduceReplaceTemplateItems(climateTemplates.temperature, [
-          { name: "admin", value: adminName },
-          {
-            name: "tempChange",
-            value: Math.abs(tempTrend.totalChange).toFixed(2),
-          },
-          { name: "startYear", value: tempTrend.startYear },
-          { name: "endYear", value: tempTrend.endYear },
-          {
-            name: "tempPerDecade",
-            value: Math.abs(tempTrend.perDecade).toFixed(2),
-          },
-        ])
-      : null;
-
-    const precipPart = precipTrend
-      ? Lang.reduceReplaceTemplateItems(climateTemplates.precipitation, [
-          { name: "admin", value: adminName },
-          {
-            name: "precipPerDecade",
-            value: Math.abs(precipTrend.perDecade).toFixed(1),
-          },
-          {
-            name: "precipDirection",
-            value:
-              precipTrend.perDecade < 0
-                ? _lang(general_translations.less)
-                : _lang(general_translations.more),
-          },
-        ])
-      : null;
-
-    const precipFirst = climateVarSelect.id === "PTOT";
-    const [primary, secondary] = precipFirst
-      ? [precipPart, tempPart]
-      : [tempPart, precipPart];
-
-    const parts = [];
-    if (primary) parts.push(primary);
-    if (secondary) parts.push(primary ? `${alsoNote} ${secondary}` : secondary);
-
-    return parts.join(" ");
+  // The same Mann-Kendall / Theil-Sen trend the chart draws.
+  const trend = (rows, variable) => {
+    const series = rows.filter((d) => d.variable === variable);
+    const stats = mannKendall(series.map((d) => d.value_mean), { xValues: series.map((d) => Number(d.year)) });
+    return stats.error ? null : stats;
   };
 
-  const countryInsight = buildInsight(countryData, country);
+  const buildInsight = (rows, adminName) => {
+    const temp = trend(rows, "TAVG");
+    const precip = trend(rows, "PTOT");
 
-  const adminInsights =
-    adminData.length > 0
-      ? [...new Set(adminData.map((d) => d.admin1_name))]
-          .map((admin1Name) => {
-            const admin1Data = adminData.filter(
-              (d) => d.admin1_name === admin1Name,
-            );
-            return `- ${buildInsight(admin1Data, admin1Name)}`;
-          })
-          .join("\n")
-      : "";
+    const tempPart = temp && Lang.reduceReplaceTemplateItems(templates.temp, [
+      { name: "admin", value: adminName },
+      { name: "tempChange", value: Math.abs(temp.slope * (temp.xEnd - temp.xStart)).toFixed(2) },
+      { name: "startYear", value: temp.xStart },
+      { name: "endYear", value: temp.xEnd },
+      { name: "tempPerDecade", value: Math.abs(temp.slopePerDecade).toFixed(2) },
+    ]);
+    const precipPart = precip && Lang.reduceReplaceTemplateItems(templates.precip, [
+      { name: "admin", value: adminName },
+      { name: "precipPerDecade", value: Math.abs(precip.slopePerDecade).toFixed(1) },
+      { name: "precipDirection", value: _lang(precip.slopePerDecade < 0 ? general_translations.less : general_translations.more) },
+    ]);
 
-  return adminInsights
-    ? `${countryInsight}\n\n${adminInsights}`
-    : countryInsight;
+    // Lead with the variable the reader has selected.
+    const [primary, secondary] = climateVarSelect.id === "PTOT" ? [precipPart, tempPart] : [tempPart, precipPart];
+    if (primary && secondary) return `${primary} ${_lang(general_translations.alsoNote)} ${secondary}`;
+    return primary || secondary || "";
+  };
+
+  const country = buildInsight(observedInsight_data.filter((d) => !d.admin1_name), countryName(iso3));
+  const regions = admin1Names
+    .map((name) => `- ${buildInsight(observedInsight_data.filter((d) => d.admin1_name === name), name)}`)
+    .join("\n");
+  return regions ? `${country}\n\n${regions}` : country;
 };
 ```
 
