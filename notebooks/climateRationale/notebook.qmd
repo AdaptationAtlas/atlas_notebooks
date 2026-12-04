@@ -727,7 +727,7 @@ observed_obs_raw = {
 
   // One query against the adm0 or adm1 parquet. adminSelect and admin1Filter
   // are functions so their parameters bind in the order the SQL reads them.
-  // gaul and mo are numbers from our own lookups, so they stay inline.
+  // gaul and the month are numbers from our own lookups, so they stay inline.
   const buildQuery = (level, bind) => {
     const src = observationalSources;
     const baseURL    = src.base + (level === "adm1" ? src.monthlyAdm1 : src.monthlyAdm0);
@@ -738,43 +738,23 @@ observed_obs_raw = {
     const admin1Filter = () => level === "adm1"
       ? `AND ${sqlIn(bind, "admin1_name", admin1Names)}`
       : "";
-    if (isSPEI_obs) {
-      const mo = seasonLastMonth[season];
-      return `
-        SELECT ${adminSelect()}, year, month, value_mean
-        FROM read_parquet('${baseURL}')
-        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
-          AND gaul0_code = ${gaul}
-          ${admin1Filter()}
-          AND variable = ${bind.value(variable)}
-          AND month = ${mo}
-          AND value_mean IS NOT NULL AND isfinite(value_mean)
-        ORDER BY adminName, year
-      `;
-    } else if (viewType_obs === "monthly") {
-      return `
-        SELECT ${adminSelect()}, year, month, value_mean
-        FROM read_parquet('${baseURL}')
-        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
-          AND gaul0_code = ${gaul}
-          ${admin1Filter()}
-          AND variable = ${bind.value(variable)}
-          AND value_mean IS NOT NULL AND isfinite(value_mean)
-        ORDER BY adminName, year, month
-      `;
-    } else {
-      return `
-        SELECT ${adminSelect()}, year, value_mean
-        FROM read_parquet('${periodsURL}')
-        WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
-          AND gaul0_code = ${gaul}
-          ${admin1Filter()}
-          AND variable = ${bind.value(variable)}
-          AND period = ${bind.value(season)}
-          AND value_mean IS NOT NULL AND isfinite(value_mean)
-        ORDER BY adminName, year
-      `;
-    }
+    // Seasonal and annual values come from the periods file; monthly and SPEI from the monthly one.
+    const periods = !isSPEI_obs && viewType_obs !== "monthly";
+    const timeFilter = () =>
+      isSPEI_obs ? `AND month = ${seasonLastMonth[season]}`
+      : periods ? `AND period = ${bind.value(season)}`
+      : "";
+    return `
+      SELECT ${adminSelect()}, year, ${periods ? "" : "month, "}value_mean
+      FROM read_parquet('${periods ? periodsURL : baseURL}')
+      WHERE iso3 = ${bind.value(obsAdmin0Iso3)}
+        AND gaul0_code = ${gaul}
+        ${admin1Filter()}
+        AND variable = ${bind.value(variable)}
+        ${timeFilter()}
+        AND value_mean IS NOT NULL AND isfinite(value_mean)
+      ORDER BY adminName, year${periods ? "" : ", month"}
+    `;
   };
 
   // Primary query — adm1 when 1+ admin1s selected, else national.
