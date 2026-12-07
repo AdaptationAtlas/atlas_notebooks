@@ -582,15 +582,6 @@ viewof baselinePeriod_obs = hideWhen(
 ```
 
 ```{ojs}
-//| output: false
-// "YYYY-YYYY" → { start, end }.
-baselineYears_obs = {
-  const [start, end] = baselinePeriod_obs.split("-").map(Number);
-  return { start, end };
-}
-```
-
-```{ojs}
 // Only meaningful for the annual season; a 3-month season already fixes the months.
 // Disabled for SPEI too, which is pinned to one month per year.
 viewof monthly_obs = {
@@ -661,10 +652,7 @@ inputTemplate()([
 
 ```{ojs}
 {
-  const descText = climateVarSelect.description
-    ? _lang(climateVarSelect.description)
-    : "";
-  if (!descText) return html`<span></span>`;
+  const descText = climateVarSelect.description ? _lang(climateVarSelect.description) : "";
   // Link the description to the product, trend and uncertainty methods, and to the data source.
   const links = html`<span class="cv-desc-links">
     <a href="#methods-climate-data">${nbText.general.ui.methodsLinks.data}</a>
@@ -765,44 +753,26 @@ observed_obs_raw = {
 
 // Baseline { mean, sd, n } per admin, over the selected baseline period.
 baselines_obs = {
-  const byAdmin = new Map();
-  const { start, end } = baselineYears_obs;
-  for (const row of observed_obs_raw) {
-    if (row.year < start || row.year > end) continue;
-    if (!byAdmin.has(row.adminName)) byAdmin.set(row.adminName, []);
-    byAdmin.get(row.adminName).push(row.value_mean);
-  }
-  const result = new Map();
-  for (const [name, vals] of byAdmin) {
-    const mean = d3.mean(vals);
-    const sd = d3.deviation(vals) ?? 0;
-    result.set(name, { mean, sd, n: vals.length });
-  }
-  return result;
+  const [start, end] = baselinePeriod_obs.split("-").map(Number);
+  return d3.rollup(
+    observed_obs_raw.filter((row) => row.year >= start && row.year <= end),
+    (rows) => ({ mean: d3.mean(rows, (d) => d.value_mean), sd: d3.deviation(rows, (d) => d.value_mean) ?? 0, n: rows.length }),
+    (row) => row.adminName,
+  );
 }
 
 // Admin names in selection order. The national facet, when included, goes last.
-adminNames_obs = {
-  if (admin1Names.length === 0) return [obsAdmin0Name];
-  const names = [...admin1Names];
-  if (includeAdmin0) names.push(obsAdmin0Name);
-  return names;
-}
+adminNames_obs = admin1Names.length === 0
+  ? [obsAdmin0Name]
+  : [...admin1Names, ...(includeAdmin0 ? [obsAdmin0Name] : [])];
 
 observed_obs = observed_obs_raw.map((d) => {
   const base = baselines_obs.get(d.adminName) ?? { mean: 0, sd: 0, n: 0 };
   const v = useAnomaly_obs ? d.value_mean - base.mean : d.value_mean;
   const z = base.sd > 0 ? (d.value_mean - base.mean) / base.sd : 0;
-  let cls = "normal";
-  if (isSPEI_obs) {
-    const av = Math.abs(d.value_mean);
-    if (av >= 1.5) cls = "extreme";
-    else if (av >= 1) cls = "unusual";
-  } else {
-    const az = Math.abs(z);
-    if (az >= 2) cls = "extreme";
-    else if (az >= 1) cls = "unusual";
-  }
+  // SPEI uses the WMO thresholds on its own value; the rest use 1σ and 2σ.
+  const dev = Math.abs(isSPEI_obs ? d.value_mean : z);
+  const cls = dev >= (isSPEI_obs ? 1.5 : 2) ? "extreme" : dev >= 1 ? "unusual" : "normal";
   const year_frac = d.month != null ? d.year + (d.month - 1) / 12 : d.year;
   return { ...d, value_plot: v, z, cls, year_frac };
 });
