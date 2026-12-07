@@ -827,59 +827,37 @@ observedLayout_obs = {
   const isFaceted = nFacets > 1;
 
   // Facet grid: `facetCols` sets the columns and the rows follow. Each admin gets an (_fx, _fy) cell.
-  const facetColsValue = Math.max(1, Math.min(facetCols || 3, Math.max(1, nFacets)));
-  const nRows = Math.max(1, Math.ceil(nFacets / facetColsValue));
-  const positionMap = new Map(
-    adminNames_obs.map((name, i) => [name, {
-      _fx: i % facetColsValue,
-      _fy: Math.floor(i / facetColsValue),
-    }])
-  );
-  const fxOf = (adminName) => positionMap.get(adminName)?._fx ?? 0;
-  const fyOf = (adminName) => positionMap.get(adminName)?._fy ?? 0;
+  const cols = Math.min(facetCols || 3, nFacets);
+  const nRows = Math.ceil(nFacets / cols);
+  const pos = (adminName) => {
+    const i = Math.max(0, adminNames_obs.indexOf(adminName));
+    return { adminName, _fx: i % cols, _fy: Math.floor(i / cols) };
+  };
   // Stamp the grid position onto a row so Plot's facet channels place it.
-  const withFP = (d) => ({ ...d, _fx: fxOf(d.adminName), _fy: fyOf(d.adminName) });
-  const observed_obs_aug = observed_obs.map(withFP);
+  const observed_obs_aug = observed_obs.map((d) => ({ ...d, ...pos(d.adminName) }));
 
-  // Hazard bands per admin. Non-SPEI: 1σ (unusual) and 2σ (extreme) around the baseline mean.
-  // SPEI: fixed WMO thresholds (1 and 1.5), matching the dot colours.
-  const bandsData = [];
-  for (const adminName of adminNames_obs) {
+  // Hazard bands per admin: unusual between `inner` and `outer`, extreme beyond `outer`.
+  // SPEI uses the WMO thresholds (1 and 1.5); the rest use 1σ and 2σ around the baseline.
+  const bandsData = adminNames_obs.flatMap((adminName) => {
     const range = observedRanges_obs.get(adminName);
-    if (!range) continue;
-    const { yMin: dataYMin, yMax: dataYMax } = range;
-    const _fx = fxOf(adminName), _fy = fyOf(adminName);
-    if (isSPEI_obs) {
-      const topCap    = Math.max(dataYMax, 2.5);
-      const bottomCap = Math.min(dataYMin, -2.5);
-      bandsData.push(
-        { adminName, _fx, _fy, y1: 1.5,        y2: topCap,    fill: bandColours_obs.extreme },
-        { adminName, _fx, _fy, y1: bottomCap,  y2: -1.5,      fill: bandColours_obs.extreme },
-        { adminName, _fx, _fy, y1: 1.0,        y2: 1.5,       fill: bandColours_obs.unusual },
-        { adminName, _fx, _fy, y1: -1.5,       y2: -1.0,      fill: bandColours_obs.unusual },
-      );
-    } else {
-      const base = baselines_obs.get(adminName);
-      if (!base || base.sd === 0) continue;
-      const mFb = useAnomaly_obs ? 0 : base.mean;
-      const topCap    = Math.max(dataYMax, mFb + 3 * base.sd);
-      const bottomCap = Math.min(dataYMin, mFb - 3 * base.sd);
-      bandsData.push(
-        { adminName, _fx, _fy, y1: mFb + 2 * base.sd, y2: topCap,                   fill: bandColours_obs.extreme },
-        { adminName, _fx, _fy, y1: bottomCap,         y2: mFb - 2 * base.sd,        fill: bandColours_obs.extreme },
-        { adminName, _fx, _fy, y1: mFb + base.sd,     y2: mFb + 2 * base.sd,        fill: bandColours_obs.unusual },
-        { adminName, _fx, _fy, y1: mFb - 2 * base.sd, y2: mFb - base.sd,            fill: bandColours_obs.unusual },
-      );
-    }
-  }
+    if (!range) return [];
+    const base = baselines_obs.get(adminName);
+    if (!isSPEI_obs && (!base || base.sd === 0)) return [];
+    const [mid, inner, outer, cap] = isSPEI_obs
+      ? [0, 1, 1.5, 2.5]
+      : [useAnomaly_obs ? 0 : base.mean, base.sd, 2 * base.sd, 3 * base.sd];
+    const p = pos(adminName);
+    return [
+      { ...p, y1: mid + outer, y2: Math.max(range.yMax, mid + cap), fill: bandColours_obs.extreme },
+      { ...p, y1: Math.min(range.yMin, mid - cap), y2: mid - outer, fill: bandColours_obs.extreme },
+      { ...p, y1: mid + inner, y2: mid + outer, fill: bandColours_obs.unusual },
+      { ...p, y1: mid - outer, y2: mid - inner, fill: bandColours_obs.unusual },
+    ];
+  });
 
-  // SPEI reference rule lines (still drawn for context). Per admin
-  // so they sit inside each facet.
+  // SPEI reference rule lines, per admin so they sit inside each facet.
   const speiRuleData = isSPEI_obs
-    ? adminNames_obs.flatMap((adminName) => {
-        const _fx = fxOf(adminName), _fy = fyOf(adminName);
-        return [-2, -1.5, -1, 0, 1, 1.5, 2].map((y) => ({ adminName, _fx, _fy, y }));
-      })
+    ? adminNames_obs.flatMap((name) => [-2, -1.5, -1, 0, 1, 1.5, 2].map((y) => ({ ...pos(name), y })))
     : [];
 
   // Pad the x domain by half a step so edge bars are not clipped.
@@ -889,19 +867,13 @@ observedLayout_obs = {
   const xDomain = [xMinRaw - xPad, xMaxRaw + xPad];
 
   // Per-admin baseline ruleY data. Drawn one per facet.
-  const baselineRuleData = isSPEI_obs ? [] : adminNames_obs
-    .map((adminName) => {
-      const base = baselines_obs.get(adminName);
-      if (!base) return null;
-      return { adminName, _fx: fxOf(adminName), _fy: fyOf(adminName), y: useAnomaly_obs ? 0 : base.mean };
-    })
-    .filter((r) => r != null);
+  const baselineRuleData = isSPEI_obs ? [] : adminNames_obs.flatMap((name) => {
+    const base = baselines_obs.get(name);
+    return base ? [{ ...pos(name), y: useAnomaly_obs ? 0 : base.mean }] : [];
+  });
 
-  // Admin-label data for the per-facet name tag (Plot.text, top-right
-  // of each panel). Only emitted when faceting.
-  const adminLabelData = isFaceted
-    ? adminNames_obs.map((name) => ({ adminName: name, _fx: fxOf(name), _fy: fyOf(name) }))
-    : [];
+  // Per-facet name tags (top-right of each panel), only when faceting.
+  const adminLabelData = isFaceted ? adminNames_obs.map(pos) : [];
 
   return {
     xField, stripeWidth, isFaceted, nRows, xDomain,
@@ -914,23 +886,20 @@ observedOverlays_obs = {
     return { trendCIMarks: [], trendLineMarks: [], obsBandMarks: [] };
   }
   const { rows: observed_obs_aug, isFaceted } = observedLayout_obs;
-  const variable = climateVarSelect.id;
-  // One neutral trend colour for every variable.
-  const trendStroke = clr.ink;
+  const facet = isFaceted
+    ? { preserveFields: ["_fx", "_fy"], fx: "_fx", fy: "_fy" }
+    : { preserveFields: [], fx: null, fy: null };
+  // One neutral trend colour for every variable; the CI band and "4 3" dash are the defaults.
   const trendMarks = showTrendOverlay_obs
     ? trendOverlayMarks(observed_obs_aug, {
         xField: "year",
         yField: "value_plot",
         groupField: "adminName",
         statsByGroup: trendStatsByAdmin_obs,
-        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
-        fx: isFaceted ? "_fx" : null,
-        fy: isFaceted ? "_fy" : null,
-        showCI: true,
+        ...facet,
         ciOpacity: 0.18,
-        trendStroke,
+        trendStroke: clr.ink,
         trendStrokeWidth: plotLineWidth,
-        trendStrokeDasharray: "4 3",
       })
     : [];
 
@@ -943,27 +912,19 @@ observedOverlays_obs = {
         // Size the band from the raw value, so anomaly mode shows a constant ±10% / ±0.5°C band.
         valueField: "value_mean",
         groupField: isFaceted ? "adminName" : null,
-        preserveFields: isFaceted ? ["_fx", "_fy"] : [],
-        fx: isFaceted ? "_fx" : null,
-        fy: isFaceted ? "_fy" : null,
-        variable,
+        ...facet,
+        variable: climateVarSelect.id,
         fill: clr.muted,
         fillOpacity: 0.14,
       })
     : [];
 
   // trendOverlayMarks returns [band, line] per group; split them so the z-order can be interleaved.
-  const trendCIMarks = [];
-  const trendLineMarks = [];
-  if (trendMarks.length > 0) {
-    // Even indices = CI bands, odd = lines (per trendOverlayMarks docs).
-    for (let i = 0; i < trendMarks.length; i++) {
-      if (i % 2 === 0) trendCIMarks.push(trendMarks[i]);
-      else trendLineMarks.push(trendMarks[i]);
-    }
-  }
-
-  return { trendCIMarks, trendLineMarks, obsBandMarks };
+  return {
+    trendCIMarks: trendMarks.filter((_, i) => i % 2 === 0),
+    trendLineMarks: trendMarks.filter((_, i) => i % 2 === 1),
+    obsBandMarks,
+  };
 }
 
 observedMarks_obs = {
@@ -973,27 +934,20 @@ observedMarks_obs = {
     bandsData, speiRuleData, baselineRuleData, adminLabelData,
   } = observedLayout_obs;
   const variable = climateVarSelect.id;
-  const yRangesByAdmin = observedRanges_obs;
+  const facet = { fx: isFaceted ? "_fx" : undefined, fy: isFaceted ? "_fy" : undefined };
   // Diverging stripe colour: anomaly mapped to ±2σ of the admin's own baseline.
   // RdBu (reversed) for temperature, BrBG for precipitation.
   const stripeColour = (d) => {
     const base = baselines_obs.get(d.adminName) ?? { mean: 0, sd: 1 };
-    const anom = d.value_mean - base.mean;
     const scale = base.sd > 0 ? base.sd * 2 : 1;
-    const t = Math.max(-1, Math.min(1, anom / scale));
-    if (variable === "PTOT") {
-      return d3.interpolateBrBG(0.5 + t * 0.5);
-    }
-    return d3.interpolateRdBu(0.5 - t * 0.5);
+    const t = Math.max(-1, Math.min(1, (d.value_mean - base.mean) / scale));
+    return variable === "PTOT" ? d3.interpolateBrBG(0.5 + t * 0.5) : d3.interpolateRdBu(0.5 - t * 0.5);
   };
 
   // Absolute temperature bars start at the admin's baseline mean, so 1-2°C of variation stays
   // visible. PTOT and anomaly bars start at 0.
-  const barBaselineFor = (d) => {
-    if (useAnomaly_obs) return 0;
-    if (variable === "PTOT") return 0;
-    return (baselines_obs.get(d.adminName)?.mean) ?? 0;
-  };
+  const barBaselineFor = (d) =>
+    useAnomaly_obs || variable === "PTOT" ? 0 : (baselines_obs.get(d.adminName)?.mean ?? 0);
 
   // Hide Plot's internal channels in the tooltip; only each mark's `channels` show.
   const tipOpts = { format: {
@@ -1002,82 +956,81 @@ observedMarks_obs = {
     fill: null, stroke: null,
     fx: null, fy: null,
   }};
+  const clsColour = (d) => extremeColour_obs[d.cls];
 
-  // Mark builders. All marks consume observed_obs_aug (carries _fx/_fy)
-  // so the facet system routes them into the right grid cell.
+  // All marks consume observed_obs_aug (carries _fx/_fy) so facets route them to the right cell.
   const stripesMark = Plot.rect(observed_obs_aug, {
     x1: (d) => d[xField] - stripeWidth/2,
     x2: (d) => d[xField] + stripeWidth/2,
-    y1: (d) => yRangesByAdmin.get(d.adminName)?.yMin,
-    y2: (d) => yRangesByAdmin.get(d.adminName)?.yMax,
+    y1: (d) => observedRanges_obs.get(d.adminName)?.yMin,
+    y2: (d) => observedRanges_obs.get(d.adminName)?.yMax,
     fill: stripeColour,
     stroke: null,
-    fx: isFaceted ? "_fx" : undefined,
-    fy: isFaceted ? "_fy" : undefined,
+    ...facet,
     channels: { admin: "adminName", year: "year", value: "value_mean" },
     tip: tipOpts,
   });
-  const barMark = Plot.rect(observed_obs_aug, {
+  // Plot.rect with explicit bounds: Plot.barY with a numeric x draws zero-width bars in Plot 0.6.13+.
+  const barOpts = {
     x1: (d) => d[xField] - stripeWidth * 0.4,
     x2: (d) => d[xField] + stripeWidth * 0.4,
-    y1: barBaselineFor,
     y2: "value_plot",
-    fill: (d) => extremeColour_obs[d.cls],
-    stroke: (d) => extremeColour_obs[d.cls],
-    fx: isFaceted ? "_fx" : undefined,
-    fy: isFaceted ? "_fy" : undefined,
-    channels: { admin: "adminName", year: "year", value: "value_mean", anomaly: "value_plot", classification: "cls" },
+    fill: clsColour,
+    stroke: clsColour,
+    ...facet,
     tip: tipOpts,
-  });
+  };
+  const barMark = isSPEI_obs
+    ? Plot.rect(observed_obs_aug, {
+        ...barOpts, y1: 0,
+        channels: { admin: "adminName", year: "year", value: "value_mean", classification: "cls" },
+      })
+    : Plot.rect(observed_obs_aug, {
+        ...barOpts, y1: barBaselineFor,
+        channels: { admin: "adminName", year: "year", value: "value_mean", anomaly: "value_plot", classification: "cls" },
+      });
   const lineMarks = [
     Plot.line(observed_obs_aug, {
       x: xField, y: "value_plot", stroke: clr.ink,
       strokeWidth: plotLineWidth,
       z: isFaceted ? "adminName" : undefined,
-      fx: isFaceted ? "_fx" : undefined,
-      fy: isFaceted ? "_fy" : undefined,
+      ...facet,
     }),
     Plot.dot(observed_obs_aug, {
       x: xField, y: "value_plot", r: 2.5,
-      fill: (d) => extremeColour_obs[d.cls],
-      stroke: (d) => extremeColour_obs[d.cls],
-      fx: isFaceted ? "_fx" : undefined,
-      fy: isFaceted ? "_fy" : undefined,
+      fill: clsColour,
+      stroke: clsColour,
+      ...facet,
       channels: { admin: "adminName", year: "year", value: "value_mean", anomaly: "value_plot", z: "z", classification: "cls" },
       tip: tipOpts,
     }),
   ];
 
-  // Hazard-band mark (per-facet via _fx/_fy if faceted). Spans the
-  // full x domain inside each facet.
-  const hazardBandMark = (bandsData.length === 0) ? null : Plot.rect(bandsData, {
+  // Hazard bands span the full x domain inside each facet.
+  const hazardBandMark = bandsData.length === 0 ? null : Plot.rect(bandsData, {
     x1: xDomain[0],
     x2: xDomain[1],
     y1: "y1", y2: "y2", fill: "fill",
-    fx: isFaceted ? "_fx" : undefined,
-    fy: isFaceted ? "_fy" : undefined,
+    ...facet,
   });
 
-  // SPEI reference lines as data-driven ruleY.
   const speiRuleMark = speiRuleData.length === 0 ? null : Plot.ruleY(speiRuleData, {
     y: "y",
     stroke: (d) => Math.abs(d.y) === 0 ? clr.muted : (Math.abs(d.y) >= 1.5 ? clr.extreme : (Math.abs(d.y) >= 1 ? clr.unusual : clr.calm)),
     strokeDasharray: "2,3",
-    fx: isFaceted ? "_fx" : undefined,
-    fy: isFaceted ? "_fy" : undefined,
+    ...facet,
   });
 
-  // Baseline mean rule (per-facet).
-  const baselineRuleMark = (baselineRuleData.length === 0 || isSPEI_obs) ? null : Plot.ruleY(baselineRuleData, {
+  // Baseline mean rule, one per facet (no data for SPEI).
+  const baselineRuleMark = baselineRuleData.length === 0 ? null : Plot.ruleY(baselineRuleData, {
     y: "y",
     stroke: clr.baseline,
     strokeDasharray: "3,2",
-    fx: isFaceted ? "_fx" : undefined,
-    fy: isFaceted ? "_fy" : undefined,
+    ...facet,
   });
 
   // Per-facet admin name label (top-right of each panel).
-  const adminLabelMark = (!isFaceted) ? null : Plot.text(adminLabelData, {
+  const adminLabelMark = !isFaceted ? null : Plot.text(adminLabelData, {
     fx: "_fx", fy: "_fy",
     frameAnchor: "top-right",
     dx: -6, dy: 4,
@@ -1087,46 +1040,19 @@ observedMarks_obs = {
     fill: clr.ink,
   });
 
-  // Split into bgMarks + dataLayerMarks so trend CI + obs uncertainty
-  // bands can interleave between them.
-  let bgMarks = [];
-  let dataLayerMarks = [];
-  if (isSPEI_obs) {
-    bgMarks = [hazardBandMark, speiRuleMark].filter((m) => m != null);
-    dataLayerMarks = [
-      // Plot.rect with explicit bounds: Plot.barY with a numeric x draws zero-width bars in Plot 0.6.13+.
-      Plot.rect(observed_obs_aug, {
-        x1: (d) => d[xField] - stripeWidth * 0.4,
-        x2: (d) => d[xField] + stripeWidth * 0.4,
-        y1: 0,
-        y2: "value_plot",
-        fill: (d) => extremeColour_obs[d.cls],
-        stroke: (d) => extremeColour_obs[d.cls],
-        fx: isFaceted ? "_fx" : undefined,
-        fy: isFaceted ? "_fy" : undefined,
-        channels: { admin: "adminName", year: "year", value: "value_mean", classification: "cls" },
-        tip: tipOpts,
-      }),
-    ];
-  } else if (plotType_obs === "bars") {
-    bgMarks = [hazardBandMark, baselineRuleMark].filter((m) => m != null);
-    dataLayerMarks = [barMark];
-  } else if (plotType_obs === "stripes") {
-    bgMarks = [];
-    dataLayerMarks = [stripesMark];
-  } else if (plotType_obs === "line+stripes") {
-    bgMarks = [stripesMark, baselineRuleMark].filter((m) => m != null);
-    dataLayerMarks = lineMarks;
-  } else {
-    bgMarks = [hazardBandMark, baselineRuleMark].filter((m) => m != null);
-    dataLayerMarks = lineMarks;
-  }
+  // Background and data layers are split so the trend CI and uncertainty bands sit between them.
+  const [bgMarks, dataLayerMarks] =
+    isSPEI_obs ? [[hazardBandMark, speiRuleMark], [barMark]]
+    : plotType_obs === "bars" ? [[hazardBandMark, baselineRuleMark], [barMark]]
+    : plotType_obs === "stripes" ? [[], [stripesMark]]
+    : plotType_obs === "line+stripes" ? [[stripesMark, baselineRuleMark], lineMarks]
+    : [[hazardBandMark, baselineRuleMark], lineMarks];
 
   const { obsBandMarks, trendCIMarks, trendLineMarks } = observedOverlays_obs;
   return [
     ...bgMarks, ...obsBandMarks, ...trendCIMarks, ...dataLayerMarks,
-    ...trendLineMarks, ...(adminLabelMark ? [adminLabelMark] : []),
-  ];
+    ...trendLineMarks, adminLabelMark,
+  ].filter((m) => m != null);
 }
 
 observedFigure_obs = {
@@ -1176,18 +1102,14 @@ observedTrendText_obs = {
   const variable = climateVarSelect.id;
   const isFaceted = adminNames_obs.length > 1;
   const trendStats = trendStatsByAdmin_obs.get(adminNames_obs[0]) ?? null;
-  const trendStroke = clr.ink;
   // Trend badge above the chart, IPCC-style confidence qualifier below.
   // SPEI shows no slope per decade (z-score per decade is meaningless).
   const trendDisplayUnit = variable === "PTOT"
     ? (viewType_obs === "monthly" ? "mm/month" : "mm")
     : "°C";
-  const fmtSlope = (v) => {
-    if (!isFinite(v) || v === 0) return Number(v).toFixed(2);
-    const digits = Math.ceil(Math.log10(Math.abs(v)));
-    const decimals = Math.max(0, 2 - digits);
-    return v.toFixed(decimals);
-  };
+  const fmtSlope = (v) => !isFinite(v) || v === 0
+    ? Number(v).toFixed(2)
+    : v.toFixed(Math.max(0, 2 - Math.ceil(Math.log10(Math.abs(v)))));
   const fmtP = (p) => p < 0.001 ? "< 0.001" : p < 0.01 ? "< 0.01" : `= ${p.toFixed(2)}`;
   const sourceProduct = variable === "PTOT" ? "CHIRPS v3" : "CHIRTS-ERA5";
   const yearSpan = (trendStats && !trendStats.error)
@@ -1198,14 +1120,12 @@ observedTrendText_obs = {
     admin1Names.length === 1 ? `${admin1Names[0]}, ${obsAdmin0Name}` :
     `${obsAdmin0Name} (${admin1Names.length} regions)`;
 
-  // Single-admin badge renderer. Same wording as the original, with
-  // unified trend colour (was variable-coded).
   const renderSingleBadge = (adminName, ts) => {
     if (!ts || ts.error) {
       return html`<div style="font-size: 0.9em; color: ${clr.muted}; margin-bottom: 6px;">${nbText.general.ui.insufficientTrend} (${ts?.error ?? "no data"}).</div>`;
     }
     if (ts.significant5pct) {
-      return html`<div style="font-size: 0.95em; padding: 8px 12px; background: ${clr.light}; border-left: 3px solid ${trendStroke}; margin-bottom: 6px;">
+      return html`<div style="font-size: 0.95em; padding: 8px 12px; background: ${clr.light}; border-left: 3px solid ${clr.ink}; margin-bottom: 6px;">
         <div>
           <strong>${isFaceted ? `${adminName} — Trend:` : "Trend:"}</strong> ${ts.slopePerDecade >= 0 ? "+" : ""}${fmtSlope(ts.slopePerDecade)} ${trendDisplayUnit}/decade
           · <em>statistical</em> 95 % CI ${fmtSlope(ts.slopeLower95 * 10)} to ${fmtSlope(ts.slopeUpper95 * 10)}
@@ -1222,11 +1142,9 @@ observedTrendText_obs = {
     </div>`;
   };
 
-  let trendBadge, ipccQualifier;
-  if (!showTrend_obs) {
-    trendBadge = "";
-    ipccQualifier = "";
-  } else if (isSPEI_obs) {
+  let trendBadge = "", ipccQualifier = "";
+  if (!showTrend_obs) return { trendBadge, ipccQualifier };
+  if (isSPEI_obs) {
     // Per-admin SPEI MK p-only badges.
     const speiBadges = adminNames_obs.map((adminName) => {
       const ts = trendStatsByAdmin_obs.get(adminName);
@@ -1238,7 +1156,6 @@ observedTrendText_obs = {
       </div>`;
     });
     trendBadge = html`<div>${speiBadges}${isFaceted ? "" : html`<div style="font-size: 0.85em; color: ${clr.muted}; margin-bottom: 6px; font-style: italic;">For SPEI trend interpretation see the dry-month-frequency view (forthcoming Phase 2).</div>`}</div>`;
-    ipccQualifier = "";
   } else if (isFaceted) {
     // Multi-admin: stack one badge per admin. IPCC qualifier rolled
     // into per-admin text to avoid a wall of repeated copy.
@@ -1257,8 +1174,6 @@ observedTrendText_obs = {
         : html`<div style="font-size: 0.9em; color: ${clr.ink}; padding: 6px 10px; border-top: 1px solid ${clr.light}; margin-top: 6px;">
             <em>Insufficient evidence</em> to detect a trend in ${variable} over ${chartRegionLabel} during ${yearSpan} at the 5 % level (MK p ${fmtP(trendStats.pValue)}).
           </div>`;
-    } else {
-      ipccQualifier = "";
     }
   }
 
@@ -1267,30 +1182,23 @@ observedTrendText_obs = {
 
 observedLegend_obs = {
   const variable = climateVarSelect.id;
-  const trendStroke = clr.ink;
   const { obsBandMarks } = observedOverlays_obs;
   // Adaptive legend.
   const legendItems = [];
-  const isStripesOnly = plotType_obs === "stripes";
   const showsBars       = isSPEI_obs || plotType_obs === "bars";
   const showsLineDots   = !isSPEI_obs && (plotType_obs === "line" || plotType_obs === "line+stripes");
   const showsStripes    = !isSPEI_obs && (plotType_obs === "stripes" || plotType_obs === "line+stripes");
   // Show the bands in bar and line views when at least one admin has a baseline.
   const anyAdminHasBaseline = adminNames_obs.some((n) => (baselines_obs.get(n)?.sd ?? 0) > 0);
   const showsBands      = (plotType_obs === "line" || plotType_obs === "bars") && (isSPEI_obs || anyAdminHasBaseline);
-  const showsBaselineRule = !isSPEI_obs && !isStripesOnly;
-  const showsTrendOverlay = showTrendOverlay_obs;
+  const showsBaselineRule = !isSPEI_obs && plotType_obs !== "stripes";
 
-  const classKind = showsLineDots ? "dot" : "fill";
   if (showsBars || showsLineDots) {
-    if (isSPEI_obs) {
-      legendItems.push({ kind: classKind, color: extremeColour_obs.normal,  label: "normal (|SPEI| < 1)" });
-      legendItems.push({ kind: classKind, color: extremeColour_obs.unusual, label: "unusual (1 ≤ |SPEI| < 1.5)" });
-      legendItems.push({ kind: classKind, color: extremeColour_obs.extreme, label: "extreme (|SPEI| ≥ 1.5)" });
-    } else {
-      legendItems.push({ kind: classKind, color: extremeColour_obs.normal,  label: "normal (|departure| < 1σ)" });
-      legendItems.push({ kind: classKind, color: extremeColour_obs.unusual, label: "unusual (1σ ≤ |departure| < 2σ)" });
-      legendItems.push({ kind: classKind, color: extremeColour_obs.extreme, label: "extreme (|departure| ≥ 2σ)" });
+    const labels = isSPEI_obs
+      ? { normal: "normal (|SPEI| < 1)", unusual: "unusual (1 ≤ |SPEI| < 1.5)", extreme: "extreme (|SPEI| ≥ 1.5)" }
+      : { normal: "normal (|departure| < 1σ)", unusual: "unusual (1σ ≤ |departure| < 2σ)", extreme: "extreme (|departure| ≥ 2σ)" };
+    for (const cls of ["normal", "unusual", "extreme"]) {
+      legendItems.push({ kind: showsLineDots ? "dot" : "fill", color: extremeColour_obs[cls], label: labels[cls] });
     }
   }
   if (showsBands) {
@@ -1321,12 +1229,12 @@ observedLegend_obs = {
       label: variable === "PTOT" ? "dry ← anomaly vs baseline → wet" : "cool ← anomaly vs baseline → warm",
     });
   }
-  if (showsTrendOverlay) {
-    legendItems.push({ kind: "rule", color: trendStroke, dasharray: "4 3", label: "Theil-Sen trend line" });
-    legendItems.push({ kind: "band", color: trendStroke, opacity: 0.15, label: "95 % CI (slope envelope, statistical)" });
+  if (showTrendOverlay_obs) {
+    legendItems.push({ kind: "rule", color: clr.ink, dasharray: "4 3", label: "Theil-Sen trend line" });
+    legendItems.push({ kind: "band", color: clr.ink, opacity: 0.15, label: "95 % CI (slope envelope, statistical)" });
   }
-  const showsObsBand = showObsUncertainty_obs && !isSPEI_obs && plotType_obs !== "stripes" && obsBandMarks.length > 0;
-  if (showsObsBand) {
+  // obsBandMarks is empty whenever the band is off, SPEI or stripes-only.
+  if (showObsUncertainty_obs && obsBandMarks.length > 0) {
     legendItems.push({ kind: "band", color: clr.muted, opacity: 0.10, label: "observational uncertainty band (indicative — see methods)" });
   }
 
