@@ -3157,38 +3157,6 @@ futureProjections_plotData = futureProjections_data.filter((d) => d.hazard === c
 #### data - extremeEvents
 
 ```{ojs}
-// Baseline (1995–2014) mean and std per admin × season × hazard. Applied to historic and
-// future rows alike, so a year is classified against the historical reference.
-function buildBaseline(data, groupKeys, field = "mean") {
-  const groups = d3.group(data, (d) => groupKeys.map((k) => d[k]).join("|"));
-  const baseline = new Map();
-  for (const [key, records] of groups) {
-    baseline.set(key, {
-      mean: d3.mean(records, (d) => d[field]),
-      std: d3.deviation(records, (d) => d[field]),
-    });
-  }
-  return baseline;
-}
-
-// Attach a z-score to each row. Proper uncertainty needs per-model classification upstream,
-// in the pipeline, not here.
-function applyZ(data, baseline, groupKeys, field = "mean") {
-  const result = [];
-  for (const d of data) {
-    const key = groupKeys.map((k) => d[k]).join("|");
-    const stats = baseline.get(key);
-    if (!stats || !stats.std) continue;
-    result.push({
-      ...d,
-      z: (d[field] - stats.mean) / stats.std,
-      baseline_mean: stats.mean,
-      baseline_std: stats.std,
-    });
-  }
-  return result;
-}
-
 eventCategories = ["extreme_low", "unusual_low", "unusual_high", "extreme_high"];
 
 // A year is unusual beyond ±1 baseline standard deviation and extreme beyond ±2.
@@ -3214,19 +3182,12 @@ function countEvents(data, scenarioName) {
 }
 
 extremeEvents_plotData = {
-  // One baseline, from 1995–2014, so historic and future rows share the same cut-offs.
-  const baselineKeys = [
-    "iso3",
-    "admin0_name",
-    "admin1_name",
-    "season",
-    "hazard",
-  ];
-  const baseline = buildBaseline(baseline_plotData, baselineKeys);
-
-  const historicZ = applyZ(baseline_plotData, baseline, baselineKeys);
-  const futureZ = applyZ(futureProjections_plotData, baseline, baselineKeys);
-  return [...countEvents(historicZ, "historical"), ...countEvents(futureZ)];
+  // z-score against the 1995–2014 baseline, so historic and future rows share the same cut-offs.
+  const withZ = (rows) => rows.flatMap((d) => {
+    const sd = baselineStdByAdmin.get(d.adminName);
+    return sd ? [{ ...d, z: (d.mean - baselineMeanByAdmin.get(d.adminName)) / sd }] : [];
+  });
+  return [...countEvents(withZ(baseline_plotData), "historical"), ...countEvents(withZ(futureProjections_plotData))];
 }
 ```
 
