@@ -2341,6 +2341,22 @@ filterAdminToggle = (rows) => {
   return rows.filter((d) => d.admin1_name != null);
 };
 
+// Rows for the commodity selector: sum to categories, every crop, or one category's crops.
+// `keys` are extra fields to keep separate when summing (e.g. scenario, hazard).
+byProdType = (rows, keys = []) => {
+  if (prod_type === "all_ungrouped") return rows;
+  if (prod_type) return rows.filter((d) => d.category === prod_type);
+  return d3.flatRollup(rows, (v) => v, (d) => d.adminName, (d) => d.category, ...keys.map((k) => (d) => d[k]))
+    .map(([adminName, category, ...rest]) => {
+      const v = rest.pop();
+      return {
+        adminName, crop: category, iso3: v[0].iso3, admin1_name: v[0].admin1_name,
+        ...Object.fromEntries(keys.map((k, i) => [k, rest[i]])),
+        value: d3.sum(v, (d) => d.value),
+      };
+    });
+};
+
 // Draw one chart per row of admins, so the facets wrap into a grid `facetCols` wide.
 // `render` gets the row's admins, its fx domain (padded so a short last row keeps its
 // column widths) and whether the row is first or last.
@@ -4038,36 +4054,7 @@ exposureBars_keyFacts = function () {
   // Don't mix country totals and regions on one axis, unless "Include national" is on.
   const dataCategories = filterAdminToggle(exposure_plotData);
 
-  let _data;
-  if (prod_type === null) {
-    // "All commodities (grouped)" — roll up to category level.
-    _data = Array.from(
-      d3.rollup(
-        dataCategories,
-        (v) => ({
-          value: d3.sum(v, (d) => d.value),
-          iso3: v[0].iso3,
-          admin1_name: v[0].admin1_name,
-        }),
-        (d) => d.adminName,
-        (d) => d.category,
-      ),
-      ([adminName, catMap]) =>
-        Array.from(catMap, ([category, obj]) => ({
-          adminName,
-          crop: category,
-          value: obj.value,
-          iso3: obj.iso3,
-          admin1_name: obj.admin1_name,
-        })),
-    ).flat();
-  } else if (prod_type === "all_ungrouped") {
-    // "All commodities (ungrouped)" — show every individual crop, no
-    // category rollup. Same shape the per-category branch produces.
-    _data = dataCategories;
-  } else {
-    _data = dataCategories.filter((d) => d.category === prod_type);
-  }
+  let _data = byProdType(dataCategories);
 
   // Drop y-axis levels (crops or categories) whose total across every
   // displayed admin is zero or null — they just clutter the plot.
@@ -4193,35 +4180,7 @@ exposureBars_keyFacts = function () {
 treemap_agProduction = () => {
   const dataCategories = filterAdminToggle(exposure_plotData);
 
-  let rows;
-  if (prod_type === null) {
-    rows = Array.from(
-      d3.rollup(
-        dataCategories,
-        (v) => ({
-          value: d3.sum(v, (d) => d.value),
-          iso3: v[0].iso3,
-          admin1_name: v[0].admin1_name,
-        }),
-        (d) => d.adminName,
-        (d) => d.category,
-      ),
-      ([adminName, catMap]) =>
-        Array.from(catMap, ([category, obj]) => ({
-          adminName,
-          crop: category,
-          value: obj.value,
-          iso3: obj.iso3,
-          admin1_name: obj.admin1_name,
-        })),
-    ).flat();
-  } else if (prod_type === "all_ungrouped") {
-    rows = dataCategories;
-  } else {
-    rows = dataCategories.filter((d) => d.category === prod_type);
-  }
-
-  rows = rows.filter((d) => Number(d.value) > 0);
+  const rows = byProdType(dataCategories).filter((d) => Number(d.value) > 0);
   if (rows.length === 0) return noDataPlaceholder();
 
   const chart = treemapFacets(rows, {
@@ -5350,26 +5309,13 @@ stackbars_hazardExposure = () => {
     category: cropCategoryMap.get(row.crop) || "other",
   }));
 
-  let baseFiltered = dataWithCategory.filter(
+  const baseFiltered = filterAdminToggle(dataWithCategory.filter(
     (d) =>
       d.hazard !== "any" &&
       ["1995-2014", futurePeriodSelect].includes(d.timeframe) &&
       ["historic", ...scenarioIds].includes(d.scenario),
-  );
-
-  baseFiltered = filterAdminToggle(baseFiltered);
-
-  let dataForAggregation;
-  if (!prod_type) {
-    const key = (d) => [d.adminName, d.category, d.timeframe, d.scenario, d.hazard].join("|");
-    dataForAggregation = d3.groups(baseFiltered, key).map(([, rows]) => {
-      const { adminName, iso3, admin1_name, category, timeframe, scenario, hazard } = rows[0];
-      const value = d3.sum(rows, (d) => d.value);
-      return { adminName, iso3, admin1_name, crop: category, timeframe, scenario, hazard, value };
-    });
-  } else {
-    dataForAggregation = baseFiltered.filter((d) => d.category === prod_type);
-  }
+  ));
+  const dataForAggregation = byProdType(baseFiltered, ["timeframe", "scenario", "hazard"]);
 
   const _hazards = [
     "wet",
