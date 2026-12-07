@@ -71,9 +71,7 @@ local function projectRoot()
 	if quarto and quarto.project and quarto.project.directory then
 		return quarto.project.directory
 	end
-	-- `quarto preview` leaves project.directory unset; this file sits at <root>/scripts/build/.
-	local dir = pandoc.path.directory
-	return dir(dir(dir(PANDOC_SCRIPT_FILE)))
+	return "."
 end
 
 local function readFile(path)
