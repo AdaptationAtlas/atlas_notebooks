@@ -3319,152 +3319,63 @@ createCountryInsights = (insightFunctions) => {
   return md`${country_insights}`;
 };
 
-seasonInsight = () => {
-  const seasonTemplate = nbText.sections.recentChanges.quickInsight.season;
-  const seasonInsight = Lang.reduceReplaceTemplateItems(seasonTemplate, [
-    {
-      name: "season",
-      value: seasonSelect.season_string,
-    },
-  ]);
-  return md`_${seasonInsight}_`;
-};
+seasonInsight = () =>
+  md`_${tmpl(nbText.sections.recentChanges.quickInsight.season, { season: seasonSelect.season_string })}_`;
 ```
 
 ### Insights - Key Facts
 
 ```{ojs}
 povInsight = (iso3) => {
-  const insightBase = nbText.sections.keyFacts.quickInsight.poverty;
-  const countryTemplate = insightBase.country;
+  const copy = nbText.sections.keyFacts.quickInsight.poverty;
   const directions = nbText.general.direction;
-  const country = countryName(iso3);
-
-  const _pov = pov_plotData.filter(
-    (d) => d.iso3 === iso3 && d.group === "in_poverty",
-  );
-
-  const _countryPov = _pov.find((d) => !d.admin1_name)?.pov_rate;
-  const _adminPov = _pov.filter((d) => d.admin1_name);
-
-  const _countryInsight = Lang.reduceReplaceTemplateItems(countryTemplate, [
-    { name: "country", value: country },
-    { name: "povPct", value: _countryPov.toFixed(1) },
-  ]);
-
-  const _adminInsight =
-    _adminPov.length > 0
-      ? _adminPov
-          .map((d) => {
-            const direction =
-              d.pov_rate > _countryPov ? directions.greater : directions.less;
-            const adminTemplate = insightBase.admin;
-            return Lang.reduceReplaceTemplateItems(adminTemplate, [
-              { name: "admin", value: d.admin1_name },
-              { name: "povPct", value: d.pov_rate.toFixed(1) },
-              { name: "direction", value: direction },
-            ]);
-          })
-          .join("\n")
-      : "";
-
-  return _adminInsight
-    ? `${_countryInsight}\n${_adminInsight}`
-    : _countryInsight;
+  const pov = pov_plotData.filter((d) => d.iso3 === iso3 && d.group === "in_poverty");
+  const countryPov = pov.find((d) => !d.admin1_name)?.pov_rate;
+  return [
+    tmpl(copy.country, { country: countryName(iso3), povPct: countryPov.toFixed(1) }),
+    ...pov.filter((d) => d.admin1_name).map((d) => tmpl(copy.admin, {
+      admin: d.admin1_name,
+      povPct: d.pov_rate.toFixed(1),
+      direction: d.pov_rate > countryPov ? directions.greater : directions.less,
+    })),
+  ].join("\n");
 };
 
 agInsight = (iso3) => {
-  const _agGDP = gdp_plotData
-    .filter((d) => d.iso3 === iso3 && d.sector === "agriculture")
-    .reduce(
-      (acc, d) => ({
-        pct: acc.pct + d.pct_of_total,
-        total: acc.total + d.gdp_usd2015,
-      }),
-      { pct: 0, total: 0 },
-    );
-
-  const _agLandUse = landuse_plotData
-    .filter((row) => row.iso3 === iso3 && row.group === "Agriculture")
-    .reduce(
-      (acc, row) => ({
-        pct: acc.pct + row.ha_pct,
-        total: acc.total + row.ha,
-      }),
-      { pct: 0, total: 0 },
-    );
-
-  const country = countryName(iso3);
-  const template = nbText.sections.keyFacts.quickInsight.gdpLandUse.country;
-  const items = [
-    { name: "country", value: country },
-    { name: "pctAgGDP", value: _agGDP.pct.toFixed(2) },
-    { name: "agGDP", value: formatUSD()(_agGDP.total) },
-    { name: "pctAgLandUse", value: _agLandUse.pct.toFixed(2) },
-    { name: "LandUse", value: formatNumCompactShort()(_agLandUse.total) },
-  ];
-  return Lang.reduceReplaceTemplateItems(template, items);
+  const gdp = gdp_plotData.filter((d) => d.iso3 === iso3 && d.sector === "agriculture");
+  const land = landuse_plotData.filter((d) => d.iso3 === iso3 && d.group === "Agriculture");
+  return tmpl(nbText.sections.keyFacts.quickInsight.gdpLandUse.country, {
+    country: countryName(iso3),
+    pctAgGDP: d3.sum(gdp, (d) => d.pct_of_total).toFixed(2),
+    agGDP: formatUSD()(d3.sum(gdp, (d) => d.gdp_usd2015)),
+    pctAgLandUse: d3.sum(land, (d) => d.ha_pct).toFixed(2),
+    LandUse: formatNumCompactShort()(d3.sum(land, (d) => d.ha)),
+  });
 };
 ```
 
 ```{ojs}
 exposureInsight = (iso3) => {
-  const insightBase = nbText.sections.keyFacts.quickInsight.production;
-  const allTemplate = insightBase.allAdmins;
-  const template = insightBase.topAdmin;
-  const directions = nbText.general.direction;
-  const country = countryName(iso3);
-
-  const getTopCategory = (data) => {
-    const categoryTotals = d3.rollup(data, (v) => d3.sum(v, (d) => d.value), (d) => d.category);
-
-    return [...categoryTotals].reduce(
-      (max, [category, total]) =>
-        total > max.total ? { category, total } : max,
-      { category: null, total: 0 },
-    );
-  };
-
-  const createAllInsight = (data, adminName) => {
-    const topGroup = getTopCategory(data);
-    const topCrop = data.reduce((max, d) => (d.value > max.value ? d : max), {
-      crop: null,
-      value: 0,
+  const template = nbText.sections.keyFacts.quickInsight.production.allAdmins;
+  // The largest crop group and crop by value; only positive values count.
+  const build = (data, admin) => {
+    const totals = d3.rollups(data, (v) => d3.sum(v, (d) => d.value), (d) => d.category);
+    const [group, groupValue] = d3.greatest(totals.filter(([, t]) => t > 0), ([, t]) => t) ?? [null, 0];
+    const top = d3.greatest(data.filter((d) => d.value > 0), (d) => d.value) ?? { crop: null, value: 0 };
+    return tmpl(template, {
+      admin,
+      group: _lang(cropTranslations[group]),
+      groupValue: formatUSD()(groupValue),
+      topCommodity: _lang(cropTranslations[top.crop]),
+      topValue: formatUSD()(top.value),
     });
-
-    return Lang.reduceReplaceTemplateItems(allTemplate, [
-      { name: "admin", value: adminName },
-      { name: "group", value: _lang(cropTranslations[topGroup.category]) },
-      { name: "groupValue", value: formatUSD()(topGroup.total) },
-      { name: "topCommodity", value: _lang(cropTranslations[topCrop.crop]) },
-      { name: "topValue", value: formatUSD()(topCrop.value) },
-    ]);
   };
-
-  const _countryData = exposure_plotData.filter(
-    (d) => d.iso3 === iso3 && !d.admin1_name,
-  );
-  const _countryInsight = createAllInsight(_countryData, country);
-
-  const _adminData = exposure_plotData.filter(
-    (d) => d.iso3 === iso3 && d.admin1_name,
-  );
-
-  const _adminInsights =
-    _adminData.length > 0
-      ? [...new Set(_adminData.map((d) => d.admin1_name))]
-          .map((admin1Name) => {
-            const admin1Data = _adminData.filter(
-              (d) => d.admin1_name === admin1Name,
-            );
-            return `- ${createAllInsight(admin1Data, admin1Name, allTemplate)}`;
-          })
-          .join("\n")
-      : "";
-
-  return _adminInsights
-    ? `${_countryInsight}\n${_adminInsights}`
-    : _countryInsight;
+  const rows = exposure_plotData.filter((d) => d.iso3 === iso3);
+  const regions = d3.groups(rows.filter((d) => d.admin1_name), (d) => d.admin1_name);
+  return [
+    build(rows.filter((d) => !d.admin1_name), countryName(iso3)),
+    ...regions.map(([name, v]) => `- ${build(v, name)}`),
+  ].join("\n");
 };
 ```
 
@@ -3508,18 +3419,18 @@ climateInsight = (iso3) => {
     const temp = trend(rows, "TAVG");
     const precip = trend(rows, "PTOT");
 
-    const tempPart = temp && Lang.reduceReplaceTemplateItems(templates.temp, [
-      { name: "admin", value: adminName },
-      { name: "tempChange", value: Math.abs(temp.slope * (temp.xEnd - temp.xStart)).toFixed(2) },
-      { name: "startYear", value: temp.xStart },
-      { name: "endYear", value: temp.xEnd },
-      { name: "tempPerDecade", value: Math.abs(temp.slopePerDecade).toFixed(2) },
-    ]);
-    const precipPart = precip && Lang.reduceReplaceTemplateItems(templates.precip, [
-      { name: "admin", value: adminName },
-      { name: "precipPerDecade", value: Math.abs(precip.slopePerDecade).toFixed(1) },
-      { name: "precipDirection", value: _lang(precip.slopePerDecade < 0 ? general_translations.less : general_translations.more) },
-    ]);
+    const tempPart = temp && tmpl(templates.temp, {
+      admin: adminName,
+      tempChange: Math.abs(temp.slope * (temp.xEnd - temp.xStart)).toFixed(2),
+      startYear: temp.xStart,
+      endYear: temp.xEnd,
+      tempPerDecade: Math.abs(temp.slopePerDecade).toFixed(2),
+    });
+    const precipPart = precip && tmpl(templates.precip, {
+      admin: adminName,
+      precipPerDecade: Math.abs(precip.slopePerDecade).toFixed(1),
+      precipDirection: _lang(precip.slopePerDecade < 0 ? general_translations.less : general_translations.more),
+    });
 
     // Lead with the variable the reader has selected.
     const [primary, secondary] = climateVarSelect.id === "PTOT" ? [precipPart, tempPart] : [tempPart, precipPart];
@@ -3537,17 +3448,7 @@ climateInsight = (iso3) => {
 
 ```{ojs}
 extremeEventsInsight = (iso3) => {
-  const insightBase = nbText.sections.extremeEvents.quickInsight;
-  const countryTemplate = insightBase.country;
-  const adminTemplate = insightBase.admin;
-  const country = countryName(iso3);
-
-  const rank = {
-    ssp126: 1,
-    ssp245: 2,
-    ssp370: 3,
-    ssp585: 4,
-  };
+  const copy = nbText.sections.extremeEvents.quickInsight;
 
   // { scenario: { category: events } }
   const toScenarioSummary = (rows) =>
@@ -3559,77 +3460,47 @@ extremeEventsInsight = (iso3) => {
       ),
     );
 
-  const buildInsight = (rows, adminName, template) => {
-    if (!rows.length) return null;
-
+  // Historical counts against the highest-forcing scenario; the ssp ids sort in forcing order.
+  const buildInsight = (rows, admin, template) => {
     const byScenario = toScenarioSummary(rows);
     const historical = byScenario.historical;
-    if (!historical) return null;
-
-    const futureScenario = Object.keys(byScenario)
-      .filter((s) => s !== "historical")
-      .sort((a, b) => (rank[b] || 0) - (rank[a] || 0))[0];
-
-    if (!futureScenario) return null;
-
-    const future = byScenario[futureScenario];
-
-    return Lang.reduceReplaceTemplateItems(template, [
-      { name: "admin", value: adminName },
-      { name: "scenario", value: futureScenario.toUpperCase() },
-      { name: "extremeHighFuture", value: future.extreme_high },
-      { name: "extremeLowFuture", value: future.extreme_low },
-      { name: "extremeHighHistorical", value: historical.extreme_high },
-      { name: "extremeLowHistorical", value: historical.extreme_low },
-    ]);
+    const scenario = d3.max(Object.keys(byScenario).filter((s) => s !== "historical"));
+    if (!historical || !scenario) return null;
+    const future = byScenario[scenario];
+    return tmpl(template, {
+      admin,
+      scenario: scenario.toUpperCase(),
+      extremeHighFuture: future.extreme_high,
+      extremeLowFuture: future.extreme_low,
+      extremeHighHistorical: historical.extreme_high,
+      extremeLowHistorical: historical.extreme_low,
+    });
   };
 
-  const countryRows = extremeEvents_plotData.filter(
-    (d) => d.iso3 === iso3 && !d.admin1_name,
-  );
-  const countryInsight = buildInsight(countryRows, country, countryTemplate);
-
-  const adminRows = extremeEvents_plotData.filter(
-    (d) => d.iso3 === iso3 && d.admin1_name,
-  );
-  const adminInsights = [...new Set(adminRows.map((d) => d.admin1_name))]
-    .sort((a, b) => a.localeCompare(b))
-    .map((adminName) => {
-      const rows = adminRows.filter((d) => d.admin1_name === adminName);
-      return buildInsight(rows, adminName, adminTemplate);
-    })
-    .filter(Boolean)
-    .join("\n");
-
-  if (countryInsight && adminInsights)
-    return `${countryInsight}\n${adminInsights}`;
-  return countryInsight || adminInsights || null;
+  const rows = extremeEvents_plotData.filter((d) => d.iso3 === iso3);
+  const regions = d3.groups(rows.filter((d) => d.admin1_name), (d) => d.admin1_name)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return [
+    buildInsight(rows.filter((d) => !d.admin1_name), countryName(iso3), copy.country),
+    ...regions.map(([name, v]) => buildInsight(v, name, copy.admin)),
+  ].filter(Boolean).join("\n") || null;
 };
 ```
 
 ```{ojs}
-climateDataTools = {
-  const getTrend = (data) => {
-    if (data.length < 2) return null;
-
-    const sorted = [...data].sort((a, b) => a.year - b.year);
-    const first = sorted[0];
-    const last = sorted[sorted.length - 1];
-
-    const years = last.year - first.year;
-    const totalChange = last.mean - first.mean;
-    const perDecade = (totalChange / years) * 10;
-
-    return {
-      startYear: first.year,
-      endYear: last.year,
-      totalChange,
-      perDecade,
-    };
-  };
+// Straight-line change between the first and last year of `data`, and per decade.
+getTrend = (data) => {
+  if (data.length < 2) return null;
+  const sorted = d3.sort(data, (d) => d.year);
+  const first = sorted[0];
+  const last = sorted.at(-1);
+  const totalChange = last.mean - first.mean;
   return {
-    getTrend
-  }
+    startYear: first.year,
+    endYear: last.year,
+    totalChange,
+    perDecade: (totalChange / (last.year - first.year)) * 10,
+  };
 }
 ```
 
@@ -3687,8 +3558,8 @@ climateProjectionInsight = (iso3) => {
   const buildPrecipComparison = ({ comparePair, byScenario }) => {
     if (!comparePair) return "";
     const [base, compare] = comparePair;
-    const baseTrend = climateDataTools.getTrend(byScenario[base].filter((d) => d.hazard === "PTOT"));
-    const compTrend = climateDataTools.getTrend(byScenario[compare].filter((d) => d.hazard === "PTOT"));
+    const baseTrend = getTrend(byScenario[base].filter((d) => d.hazard === "PTOT"));
+    const compTrend = getTrend(byScenario[compare].filter((d) => d.hazard === "PTOT"));
     if (!baseTrend || !compTrend) return "";
     return Lang.reduceReplaceTemplateItems(copy.precipComparison, [
       { name: "baseScenario", value: base.toUpperCase() },
@@ -3709,7 +3580,7 @@ climateProjectionInsight = (iso3) => {
     const { primaryScenario, primary } = setup;
 
     const tempData = primary("HSH-max");
-    const tempTrend = climateDataTools.getTrend(tempData);
+    const tempTrend = getTrend(tempData);
     if (!tempTrend) return null;
     // Inter-model SD of the temperature anomaly, averaged over the primary scenario's years.
     const sdAnomalyTemp = d3.mean(tempData, (d) => d.sd_anomaly);
@@ -3727,7 +3598,7 @@ climateProjectionInsight = (iso3) => {
     ]);
 
     const precipData = primary("PTOT");
-    const precipTrend = climateDataTools.getTrend(precipData);
+    const precipTrend = getTrend(precipData);
     // Inter-model SD of seasonal precipitation, averaged across the period's years.
     const precipitationParagraph = precipTrend
       ? Lang.reduceReplaceTemplateItems(copy.precipitation, [
@@ -3751,9 +3622,9 @@ climateProjectionInsight = (iso3) => {
   const buildAdminSummary = (rows, adminName) => {
     if (!rows.length) return null;
     const { byScenario, comparePair, primary } = scenarioSetup(rows);
-    const tempTrend = climateDataTools.getTrend(primary("HSH-max"));
+    const tempTrend = getTrend(primary("HSH-max"));
     if (!tempTrend) return null;
-    const precipTrend = climateDataTools.getTrend(primary("PTOT"));
+    const precipTrend = getTrend(primary("PTOT"));
     const [compareLow, compareHigh] = comparePair ?? [];
     const tempDiff = comparePair
       ? Math.abs(byScenario[compareHigh][0].mean_anomaly - byScenario[compareLow][0].mean_anomaly).toFixed(2)
