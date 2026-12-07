@@ -1477,26 +1477,11 @@ admin0_feature_obs = {
   };
 }
 
-// admin1 polygons for the currently-selected admin1Names array.
-// Returns an array (possibly empty). Match is on (iso3, admin1_name).
-admin1_features_obs = {
-  if (!admin1Names || admin1Names.length === 0 || obsAdmin0Iso3 == null) return [];
-  const iso3 = obsAdmin0Iso3;
-  return admin1Names
-    .map((name) => adminGeo_obs.admin1.features.find((f) =>
-      f.properties &&
-      f.properties.iso3 === iso3 &&
-      f.properties.admin1_name === name
-    ))
-    .filter((f) => f != null);
-}
-
-cogURL_for_obs = ({ variable, season, clim = "1991-2020", stat = "mean" }) => {
-  // The pipeline writes every (variable × season × clim × stat) raster into this one directory,
-  // whatever its partition tokens say. The filename carries the metadata.
-  const dir = "https://digital-atlas.s3.amazonaws.com/domain=climate/type=observational/source=chirps-chirts-era5/region=africa/processing=climatology/variable=PTOT/period=annual/clim=wmo_1991-2020/stat=max";
-  return `${dir}/${variable}_${season}_${clim}_${stat}.tif`;
-}
+// Polygons of the selected regions, in selection order, matched on (iso3, admin1_name).
+admin1_features_obs = obsAdmin0Iso3 == null ? [] : admin1Names
+  .map((name) => adminGeo_obs.admin1.features.find((f) =>
+    f.properties.iso3 === obsAdmin0Iso3 && f.properties.admin1_name === name))
+  .filter((f) => f != null);
 ```
 
 ```{ojs}
@@ -1576,7 +1561,10 @@ countryRaster_obs = {
   if (!f) return { error: ui.mapUnavailable };
 
   const bbox = paddedBounds_obs(f);
-  const cogUrl = cogURL_for_obs({ variable: climateVarSelect.id, season: seasonSelect.season, stat: mapStat_obs });
+  // The pipeline writes every (variable × season × clim × stat) raster into this one directory,
+  // whatever its partition tokens say. The filename carries the metadata.
+  const dir = "https://digital-atlas.s3.amazonaws.com/domain=climate/type=observational/source=chirps-chirts-era5/region=africa/processing=climatology/variable=PTOT/period=annual/clim=wmo_1991-2020/stat=max";
+  const cogUrl = `${dir}/${climateVarSelect.id}_${seasonSelect.season}_1991-2020_${mapStat_obs}.tif`;
 
   try {
     const tiff = await GeoTIFF_obs.fromUrl(cogUrl);
@@ -1599,23 +1587,17 @@ countryRaster_obs = {
     }
 
     const rasters = await image.readRasters({ window: [wx1, wy1, wx2, wy2] });
-    const data = rasters[0];
-    const w = rasters.width, h = rasters.height;
-
-    const actualBbox = {
-      xmin: imgBbox[0] + wx1 * xRes,
-      ymax: imgBbox[3] - wy1 * yRes,
-      xmax: imgBbox[0] + wx2 * xRes,
-      ymin: imgBbox[3] - wy2 * yRes,
-    };
-
-    const noData = typeof image.getGDALNoData === "function" ? image.getGDALNoData() : null;
-
     return {
-      data, w, h, xRes, yRes,
-      bbox: actualBbox,
-      noData,
-      cogUrl,
+      data: rasters[0],
+      w: rasters.width,
+      h: rasters.height,
+      bbox: {
+        xmin: imgBbox[0] + wx1 * xRes,
+        ymax: imgBbox[3] - wy1 * yRes,
+        xmax: imgBbox[0] + wx2 * xRes,
+        ymin: imgBbox[3] - wy2 * yRes,
+      },
+      noData: image.getGDALNoData(),
     };
   } catch (e) {
     console.error("Map raster fetch failed", cogUrl, e);
