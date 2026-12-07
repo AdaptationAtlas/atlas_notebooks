@@ -4417,23 +4417,30 @@ treemap_productionTrends = () => {
 ### futureProjections
 
 ```{ojs}
+// Labels and value columns shared by the future-projection plot and summary views.
+// q17 / q83 are the inter-model 17–83% range (AR6 "likely"); views fall back to the mean.
+futureFields = {
+  const anomaly = showFutureAnomaly;
+  const anomalyText = anomaly ? ` (${_lang(general_translations.anomaly)})` : "";
+  return {
+    anomaly,
+    anomalyText,
+    axis: _lang(climateVarSelectFuture.labelAxis),
+    title: `${_lang(climateVarSelectFuture.name)}${anomalyText} — ${_lang(general_translations.season)}: ${seasonSelect.season_string}`,
+    mean: anomaly ? "mean_anomaly" : "mean",
+    q17: anomaly ? "q17_anomaly" : "q17",
+    q83: anomaly ? "q83_anomaly" : "q83",
+  };
+}
+```
+
+```{ojs}
 timeseries_futureProjections = () => {
   const _data = filterAdminToggle(futureProjections_plotData);
   if (_data.length === 0) return noDataPlaceholder();
 
-  const _season = seasonSelect.season_string;
-  const _variableName = _lang(climateVarSelectFuture.name);
-  const _variableAxis = _lang(climateVarSelectFuture.labelAxis);
-  const _showAnomaly = showFutureAnomaly;
-  const _anomalyText = _showAnomaly
-    ? ` (${_lang(general_translations.anomaly)})`
-    : "";
-  const _mainTitle = `${_variableName}${_anomalyText} — ${_lang(general_translations.season)}: ${_season}`;
-  const plotValue_mean = _showAnomaly ? "mean_anomaly" : "mean";
-  // The ribbon is the inter-model 17–83% range (AR6 "likely") from the parquet.
-  // Falls back to the mean if those columns are missing.
-  const plotValue_q17 = _showAnomaly ? "q17_anomaly" : "q17";
-  const plotValue_q83 = _showAnomaly ? "q83_anomaly" : "q83";
+  const { anomaly: _showAnomaly, anomalyText: _anomalyText, axis: _variableAxis, title: _mainTitle } = futureFields;
+  const { mean: plotValue_mean, q17: plotValue_q17, q83: plotValue_q83 } = futureFields;
 
   const formatScenario = (d) => d?.toUpperCase();
   const scenariosInData = [
@@ -4486,10 +4493,7 @@ timeseries_futureProjections = () => {
 
   const renderRow = ({ rowAdmins, fxDomain: padded, isFirst, isLast }) => {
     const rowData = _data.filter((d) => rowAdmins.includes(d.adminName));
-    const rowThresholds =
-      _showAnomaly && highlightExtremesFuture
-        ? buildThresholdRows(rowAdmins, _tails)
-        : [];
+    const rowThresholds = showThresholds ? buildThresholdRows(rowAdmins, _tails) : [];
     const lastAdmin = rowAdmins[rowAdmins.length - 1];
     const thresholdLabels = rowThresholds.filter(
       (t) => t.adminName === lastAdmin,
@@ -4594,10 +4598,7 @@ timeseries_futureProjections = () => {
           r: (d) => {
             const ds = plotLineWidth / 1.5;
             if (!highlightExtremesFuture || !_showAnomaly) return 2.5 * ds;
-            const lvl = tsExtremeLevel(d);
-            if (lvl === "Extreme") return 6 * ds;
-            if (lvl === "Unusual") return 5 * ds;
-            return 2.5 * ds;
+            return ({ Extreme: 6, Unusual: 5 }[tsExtremeLevel(d)] ?? 2.5) * ds;
           },
           stroke: "white",
           strokeWidth: 1,
@@ -4656,9 +4657,7 @@ timeseries_futureProjections = () => {
 
   // Not every model produced every row, so the ensemble size varies; report the most common count.
   const nModelsCounts = d3.rollup(_data, v => v.length, d => d.n_models);
-  const nModelsMode = nModelsCounts.size > 0
-    ? d3.greatest([...nModelsCounts.entries()], ([, c]) => c)?.[0]
-    : null;
+  const nModelsMode = d3.greatest(nModelsCounts, ([, c]) => c)?.[0];
   const nModelsText = nModelsMode != null ? ` (${nModelsMode}-member ensemble)` : "";
   const captionLines = [
     "Annual ensemble-mean values for the selected 20-year period (one year per dot), by region, under each chosen SSP scenario.",
@@ -4690,19 +4689,9 @@ summary_futureProjections = () => {
   const _data = filterAdminToggle(futureProjections_plotData);
   if (_data.length === 0) return noDataPlaceholder();
 
-  const _season = seasonSelect.season_string;
-  const _variableName = _lang(climateVarSelectFuture.name);
-  const _variableAxis = _lang(climateVarSelectFuture.labelAxis);
-  const _showAnomaly = showFutureAnomaly;
-  const _anomalyText = _showAnomaly
-    ? ` (${_lang(general_translations.anomaly)})`
-    : "";
-  const _mainTitle = `${_variableName}${_anomalyText} — ${_lang(general_translations.season)}: ${_season} — ${futurePeriodSelect}`;
-  const plotValue_mean = _showAnomaly ? "mean_anomaly" : "mean";
-  // Whiskers are the inter-model 17–83% range, averaged over the period's years.
-  // Falls back to the mean if the columns are missing.
-  const plotValue_q17 = _showAnomaly ? "q17_anomaly" : "q17";
-  const plotValue_q83 = _showAnomaly ? "q83_anomaly" : "q83";
+  const { anomaly: _showAnomaly, anomalyText: _anomalyText, axis: _variableAxis } = futureFields;
+  const { mean: plotValue_mean, q17: plotValue_q17, q83: plotValue_q83 } = futureFields;
+  const _mainTitle = `${futureFields.title} — ${futurePeriodSelect}`;
 
   // Canonical SSP ordering for the y-axis (top-to-bottom).
   const canonicalOrder = ["ssp126", "ssp245", "ssp370", "ssp585"];
@@ -4713,9 +4702,6 @@ summary_futureProjections = () => {
   // Colour map matches the existing Plot view's palette assignment so
   // the SSP-X colour stays the same across view switches.
   const paletteColors = categoricalPaletteMap[paletteFuture];
-  const colorByScenario = new Map(
-    scenariosInData.map((s, i) => [s, paletteColors[i % paletteColors.length]]),
-  );
 
   // One row per admin × scenario: the mean of the yearly means and of the yearly q17 / q83.
   // Averaging yearly percentiles keeps the spread of an average year.
@@ -4744,24 +4730,16 @@ summary_futureProjections = () => {
   }
   for (const [adminName, byScen] of groups) {
     for (const [scen, scenRows] of byScen) {
-      const meanVals = scenRows
-        .map((r) => r[plotValue_mean])
-        .filter((v) => v != null);
-      const q17Vals = scenRows
-        .map((r) => r[plotValue_q17])
-        .filter((v) => v != null);
-      const q83Vals = scenRows
-        .map((r) => r[plotValue_q83])
-        .filter((v) => v != null);
-      if (meanVals.length === 0) continue;
-      const meanVal = d3.mean(meanVals);
+      // d3.mean skips missing values and is undefined when none are left.
+      const mean = d3.mean(scenRows, (r) => r[plotValue_mean]);
+      if (mean === undefined) continue;
       summary.push({
         adminName,
         scenario: scen,
         scenarioUpper: scen.toUpperCase(),
-        mean: meanVal,
-        low:  q17Vals.length > 0 ? d3.mean(q17Vals) : meanVal,
-        high: q83Vals.length > 0 ? d3.mean(q83Vals) : meanVal,
+        mean,
+        low: d3.mean(scenRows, (r) => r[plotValue_q17]) ?? mean,
+        high: d3.mean(scenRows, (r) => r[plotValue_q83]) ?? mean,
       });
     }
   }
@@ -4826,7 +4804,7 @@ summary_futureProjections = () => {
       },
       color: {
         domain: [baselineLabel, ...scenariosInData.map((s) => s.toUpperCase())],
-        range: [clr.muted, ...scenariosInData.map((s) => colorByScenario.get(s))],
+        range: [clr.muted, ...scenariosInData.map((s, i) => paletteColors[i % paletteColors.length])],
         legend: false,
       },
       marks: [
@@ -4844,22 +4822,16 @@ summary_futureProjections = () => {
           strokeWidth: plotLineWidth + 1,
         }),
         // End caps, inset so they read as short serifs rather than full-height bars.
-        Plot.tickX(rowData, {
-          x: "low",
-          y: "scenarioUpper",
-          stroke: "scenarioUpper",
-          strokeWidth: plotLineWidth + 1,
-          insetTop: 10,
-          insetBottom: 10,
-        }),
-        Plot.tickX(rowData, {
-          x: "high",
-          y: "scenarioUpper",
-          stroke: "scenarioUpper",
-          strokeWidth: plotLineWidth + 1,
-          insetTop: 10,
-          insetBottom: 10,
-        }),
+        ...["low", "high"].map((x) =>
+          Plot.tickX(rowData, {
+            x,
+            y: "scenarioUpper",
+            stroke: "scenarioUpper",
+            strokeWidth: plotLineWidth + 1,
+            insetTop: 10,
+            insetBottom: 10,
+          }),
+        ),
         // Centre dot — full saturation so the mean reads clearly
         // against the lighter whisker.
         Plot.dot(rowData, {
