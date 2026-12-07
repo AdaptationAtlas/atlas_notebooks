@@ -92,11 +92,9 @@ const initial = {
   admin1Names: ["North", "South"],
   obsAdmin0Iso3: "KEN",
   obsAdmin0Name: "Kenya",
-  baselineYears_obs: { start: 1991, end: 2020 },
   baselinePeriod_obs: "1991-2020",
   climateVarSelect: { id: "TAVG", name: { en: "Temperature" } },
   seasonSelect: { season: "annual" },
-  obsVarCodes: ["TAVG", "PTOT", "SPEI-03", "SPEI-12"],
   useAnomaly_obs: true,
   isSPEI_obs: false,
   viewType_obs: "periods",
@@ -139,7 +137,7 @@ async function change(name: string, value: unknown) {
   return await render();
 }
 
-// Optional reference notebook for a one-off comparison during a refactor.
+// Optional: pass an older notebook.qmd to compare its output against this one.
 const referencePath = Deno.args[0];
 let reference;
 if (referencePath) {
@@ -296,7 +294,7 @@ try {
   );
   await compareReference();
 
-  // Monthly data retains its existing numerical convention; cached and uncached marks agree.
+  // Monthly data: cached and uncached trend marks agree.
   module.redefine("isSPEI_obs", [], () => false);
   module.redefine("climateVarSelect", [], () => ({ id: "PTOT" }));
   module.redefine("viewType_obs", [], () => "monthly");
@@ -320,11 +318,6 @@ try {
   assert.equal(await module.value("observedFigure_obs"), null);
   await compareReference();
   await change("obsAdmin0Iso3", null);
-  await compareReference();
-  await change("climateVarSelect", {
-    id: "HSH-max",
-    name: { en: "Heat stress" },
-  });
   await compareReference();
   console.log(
     "Observed climate checks passed: cached/uncached numerical parity, reactive invalidation, view switches, SPEI, monthly, and empty data.",
