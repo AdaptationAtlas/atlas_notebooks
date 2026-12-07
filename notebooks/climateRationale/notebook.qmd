@@ -421,8 +421,7 @@ loaderDiv("plotExposure");
 ```{ojs}
 //| output: false
 {
-  // Only data-changing inputs in the loader-dep array (view type is
-  // presentation-only and re-renders synchronously from existing data).
+  // Only data-changing inputs: view type re-renders from the loaded data.
   [admin0Iso3, admin1Names, prod_type];
   showLoader("plotExposure");
 }
@@ -514,8 +513,7 @@ viewType_obs =
 ```
 
 ```{ojs}
-// Options depend on the variable: SPEI gets bars only; the rest get line, bars, stripes,
-// line + stripes and table.
+// SPEI gets bars only.
 viewof plotType_obs = {
   const id = climateVarSelect.id || "";
   const options = isSPEI_obs
@@ -542,9 +540,8 @@ viewof showTrend_obs = Inputs.toggle({ label: ui.showTrend, value: true });
 ```
 
 ```{ojs}
-// Heuristic uncertainty band, off by default so it isn't read as a statistical CI.
-// See observationalUncertainty.ojs for the per-variable values.
-// Hidden for SPEI: the band reflects source-dataset spread, which is not SPEI's main uncertainty.
+// Rough uncertainty band, off by default so it isn't read as a statistical CI.
+// Hidden for SPEI: dataset spread is not its main uncertainty.
 viewof showObsUncertainty_obs = hideWhen(
   Inputs.toggle({ label: ui.showObsUncertainty, value: false }),
   isSPEI_obs,
@@ -583,7 +580,6 @@ inputTemplate()([
 // Variables in the observed record; the Recent Changes selector offers only these.
 obsHazards = hazards_obj.filter((h) => ["TAVG", "TMAX", "TMIN", "PTOT", "SPEI-03", "SPEI-12"].includes(h.id));
 
-// SPEI needs different handling throughout this section.
 isSPEI_obs = (climateVarSelect.id || "").startsWith("SPEI");
 
 // Hide a control without rebuilding it.
@@ -617,9 +613,8 @@ observed_obs_raw = {
   const variable = climateVarSelect.id;
   const season = seasonSelect.season;
 
-  // One query against the adm0 or adm1 parquet. adminSelect and admin1Filter
-  // are functions so their parameters bind in the order the SQL reads them.
-  // gaul and the month are numbers from our own lookups, so they stay inline.
+  // adminSelect and admin1Filter are functions so their parameters bind in SQL order.
+  // gaul and month come from our own lookups, so they stay inline.
   const buildQuery = (level, bind) => {
     const src = observationalSources;
     const baseURL    = src.base + (level === "adm1" ? src.monthlyAdm1 : src.monthlyAdm0);
@@ -703,7 +698,6 @@ bandColours_obs = ({ unusual: "rgba(244, 162, 97, 0.20)", extreme: "rgba(225,  8
 
 ```{ojs}
 //| output: false
-// Recent Changes: data → cached statistics/layout → marks and supporting text → figure.
 // Group once for the ranges and the trend calculation below.
 observedByAdmin_obs = d3.group(observed_obs, (d) => d.adminName);
 
@@ -714,8 +708,7 @@ observedRanges_obs = new Map(
   }]),
 );
 
-// One test per admin and data change. Chart type, trend visibility, facet columns,
-// fonts and line widths only affect downstream rendering, never these statistics.
+// Reruns only on data change; display settings don't affect these statistics.
 // Monthly records use whole-year x values, so the trend is per year.
 trendStatsByAdmin_obs = new Map(adminNames_obs.map((name) => {
   const rows = observedByAdmin_obs.get(name) ?? [];
@@ -940,7 +933,6 @@ observedMarks_obs = {
     ...facet,
   });
 
-  // Per-facet admin name label (top-right of each panel).
   const adminLabelMark = !isFaceted ? null : Plot.text(adminLabelData, {
     fx: "_fx", fy: "_fy",
     frameAnchor: "top-right",
@@ -997,8 +989,7 @@ observedFigure_obs = {
       label: ui.year,
       domain: xDomain,
       tickFormat: (d) => `${Math.floor(d)}`,
-      // ~one tick per 5 years across the data range — keeps the year
-      // labels legible (issue #7) instead of every-year cramming.
+      // About one tick per 5 years, so year labels stay legible.
       ticks: Math.ceil((xDomain[1] - xDomain[0]) / 5),
     },
     y: { label: yLabel, grid: true, nice: true },
@@ -1056,7 +1047,7 @@ observedTrendText_obs = {
   let trendBadge = "", ipccQualifier = "";
   if (!showTrend_obs) return { trendBadge, ipccQualifier };
   if (isSPEI_obs) {
-    // Per-admin SPEI MK p-only badges.
+    // SPEI badges: Mann-Kendall p-value only, one per admin.
     const speiBadges = adminNames_obs.map((adminName) => {
       const ts = trendStatsByAdmin_obs.get(adminName);
       if (!ts || ts.error) {
@@ -1068,8 +1059,7 @@ observedTrendText_obs = {
     });
     trendBadge = html`<div>${speiBadges}${isFaceted ? "" : html`<div style="font-size: 0.85em; color: ${clr.muted}; margin-bottom: 6px; font-style: italic;">For SPEI trend interpretation see the dry-month-frequency view (forthcoming Phase 2).</div>`}</div>`;
   } else if (isFaceted) {
-    // Multi-admin: stack one badge per admin. IPCC qualifier rolled
-    // into per-admin text to avoid a wall of repeated copy.
+    // Several admins: one badge each, with the IPCC qualifier folded in to avoid repetition.
     trendBadge = html`<div>${adminNames_obs.map((adminName) => renderSingleBadge(adminName, trendStatsByAdmin_obs.get(adminName)))}</div>`;
     ipccQualifier = html`<div style="font-size: 0.85em; color: ${clr.muted}; padding: 6px 10px; border-top: 1px solid ${clr.light}; margin-top: 6px; font-style: italic;">
       Trends estimated independently per region (Mann-Kendall + Theil-Sen). 95 % CIs reflect sampling uncertainty given the observed values; they do not include observational uncertainty in the underlying ${sourceProduct} estimates.
@@ -1094,7 +1084,6 @@ observedTrendText_obs = {
 observedLegend_obs = {
   const variable = climateVarSelect.id;
   const { obsBandMarks } = observedOverlays_obs;
-  // Adaptive legend.
   const legendItems = [];
   const showsBars       = isSPEI_obs || plotType_obs === "bars";
   const showsLineDots   = !isSPEI_obs && (plotType_obs === "line" || plotType_obs === "line+stripes");
@@ -1520,7 +1509,7 @@ countryRaster_obs = {
 ```{ojs}
 //| output: false
 // Reactive stages: region geometry → crop → colours → pixels → display.
-// Annotation controls only redraw the SVG overlay; no manual cache is needed.
+// Annotation controls only redraw the SVG overlay.
 observedMapArea_obs = {
   const countryAdmin1 = adminGeo_obs.admin1.features.filter((f) => f.properties.iso3 === obsAdmin0Iso3);
   const shownFeatures = admin1_features_obs.length > 0
@@ -1908,8 +1897,7 @@ loaderDiv("plotExtremeEvents");
 ```{ojs}
 //| output: false
 {
-  // Visibility flag bundled so the loader stage updates the moment the
-  // futureProjections gate flips (same upstream as Future Projections).
+  // Includes the visibility flag so the loader updates as soon as the section is visible.
   [admin0Iso3, admin1Names, climateVarSelectFuture, seasonSelect, futurePeriodSelect, futureScenarioSelect, futureProjectionsVisible];
   showLoader("plotExtremeEvents");
 }
@@ -2089,8 +2077,7 @@ html`<div>${data_obj.map((d) => {
 {{< include /components/_notebookRuntime.qmd >}}
 
 ```{ojs}
-// Filter rows by the global includeAdmin0 toggle and the current admin1
-// selection. Used by every admin-faceted plot for consistent behaviour.
+// No regions: country rows only. With regions: region rows, plus the country if includeAdmin0.
 filterAdminToggle = (rows) => {
   const hasAdmin1 = admin1Select && admin1Select.length > 0;
   if (!hasAdmin1) return rows.filter((d) => d.admin1_name == null);
@@ -2099,7 +2086,7 @@ filterAdminToggle = (rows) => {
 };
 
 // Rows for the commodity selector: sum to categories, every crop, or one category's crops.
-// `keys` are extra fields to keep separate when summing (e.g. scenario, hazard).
+// `keys` are extra fields to keep separate when summing, such as scenario or hazard.
 byProdType = (rows, keys = []) => {
   if (prod_type === "all_ungrouped") return rows;
   if (prod_type) return rows.filter((d) => d.category === prod_type);
@@ -2114,9 +2101,8 @@ byProdType = (rows, keys = []) => {
     });
 };
 
-// Draw one chart per row of admins, so the facets wrap into a grid `facetCols` wide.
-// `render` gets the row's admins, its fx domain (padded so a short last row keeps its
-// column widths) and whether the row is first or last.
+// One chart per row of admins, so facets wrap into a grid `facetCols` wide. The fx domain
+// is padded so a short last row keeps its column widths.
 adminGrid = (data, render) => {
   const admins = [...new Set(data.map((d) => d.adminName))];
   const cols = Math.min(facetCols, admins.length || 1);
@@ -2158,8 +2144,7 @@ buildThresholdRows = (admins, tails = "both") =>
       .map((k) => ({ adminName: a, y: k * sd, level: Math.abs(k) === 2 ? "extreme" : "unusual" }));
   });
 
-// Tick formatter for the y axis that appends the climate variable's unit
-// (when one is configured for the active variable).
+// Y-axis tick formatter that appends the active variable's unit, if it has one.
 yTickWithUnit = (d) => {
   const u = _lang(climateVarSelectFuture.unit);
   return u ? `${d3.format("~g")(d)} ${u}` : d3.format("~g")(d);
@@ -2191,8 +2176,7 @@ varDescription = (label, text, links) => {
     : html`<p class="climate-var-description">${summary} ${links}</p>`;
 };
 
-// Map palette name -> d3 sequential interpolator. BuRd is RdBu reversed
-// (blue = low, red = high), to match the existing notebook convention.
+// Palette name -> d3 interpolator. BuRd is RdBu reversed: blue low, red high.
 paletteInterpMap = ({
   BuRd: (t) => d3.interpolateRdBu(1 - t),
   RdBu: d3.interpolateRdBu,
@@ -2234,8 +2218,7 @@ clr = ({
   hot: "#b2182b",
 });
 
-// Categorical palette schemes good for distinguishing 4-ish discrete
-// classes (e.g. SSPs). All come from d3-scale-chromatic.
+// Categorical d3 schemes for a few discrete classes, such as SSPs.
 categoricalPaletteMap = ({
   Tableau10: d3.schemeTableau10,
   Category10: d3.schemeCategory10,
@@ -2550,7 +2533,7 @@ cropCategoryMap = new Map(
 // FAOSTAT production time series. The parquet covers all of Africa; admin0Iso3 limits it
 // to the Atlas countries.
 
-// Year range available in the parquet — slider min/max derive from this.
+// Year range in the parquet; sets the slider limits.
 productionYearBounds = {
   const resp = await dbProductionTrends.query(`
     SELECT MIN(year) AS min_year, MAX(year) AS max_year
@@ -2733,7 +2716,6 @@ baseline_plotData = hindcast_data.filter((d) => d.hazard === climateVarSelectFut
 ```{ojs}
 // Fetch all four future periods at once, so switching period is an in-memory filter.
 futureProjections_dataAll = {
-  // Wait for the section to be visible before fetching.
   if (!futureProjectionsVisible) return [];
 
   // The selected hazard, plus HSH-max and PTOT, which the Quick Insights text always needs.
@@ -3346,8 +3328,7 @@ exposureBars_keyFacts = function () {
 
   let _data = byProdType(dataCategories);
 
-  // Drop y-axis levels (crops or categories) whose total across every
-  // displayed admin is zero or null — they just clutter the plot.
+  // Drop crops or categories that total zero or null across every shown admin.
   const yTotals = d3.rollup(
     _data,
     (v) => d3.sum(v, (d) => Number(d.value) || 0),
@@ -3380,8 +3361,7 @@ exposureBars_keyFacts = function () {
       // Wide enough for long crop labels on one line; wrapped labels overlap at larger text sizes.
       marginLeft: 130,
       marginRight: 30,
-      // Every row needs ~35px of top margin to render its fx facet labels
-      // (admin names — kept on a single line via tickFormat below).
+      // Each row needs ~35px of top margin for its admin-name facet labels.
       marginTop: isFirst ? 55 : 35,
       marginBottom: isLast ? 40 : 18,
       subtitle: isFirst ? ui.agProductionTitle : undefined,
@@ -3723,8 +3703,7 @@ chart_productionTrends = () => {
           x: "year",
           y: "value",
           fill: "commodity",
-          // Bumped from 1.8 → 2.6 base so the dots stay proportionate
-          // to the heavier line (strokeWidth: plotLineWidth + 1).
+          // Larger dots to match the heavier line.
           r: 2.6 * (plotLineWidth / 1.5),
           stroke: "white",
           strokeWidth: 0.5,
@@ -3884,8 +3863,7 @@ timeseries_futureProjections = () => {
     ...new Set(_data.map((d) => formatScenario(d.scenario))),
   ];
 
-  // Ribbon bounds: inter-model 17 % / 83 % percentiles across the
-  // ensemble (n_models per row, varies slightly across periods).
+  // Ribbon bounds: inter-model 17–83 % range. Ensemble size varies slightly by period.
   const ribbonUpper = (d) => d[plotValue_q83] ?? d[plotValue_mean];
   const ribbonLower = (d) => d[plotValue_q17] ?? d[plotValue_mean];
 
@@ -3900,8 +3878,7 @@ timeseries_futureProjections = () => {
   let yMin = yDataMin;
   let yMax = yDataMax;
   if (_showAnomaly) {
-    // Keep the zero baseline line visible in anomaly mode even if the data
-    // is entirely above or below zero (e.g. consistent warming).
+    // In anomaly mode, keep zero in view even when all data sits on one side of it.
     yMin = Math.min(yMin, 0);
     yMax = Math.max(yMax, 0);
   }
@@ -3909,8 +3886,7 @@ timeseries_futureProjections = () => {
     yMin = Math.min(yMin, -maxStd2 * 1.05);
     yMax = Math.max(yMax, maxStd2 * 1.05);
   }
-  // 5 % padding for breathing room around the data; floor to avoid a zero
-  // pad when min==max (single-point edge case).
+  // 5 % padding, with a floor so min == max still gets some.
   const yPad = Math.max((yMax - yMin) * 0.05, 0.01);
   const yExtent = [yMin - yPad, yMax + yPad];
 
@@ -4130,14 +4106,13 @@ summary_futureProjections = () => {
   const { mean: plotValue_mean, q17: plotValue_q17, q83: plotValue_q83 } = futureFields;
   const _mainTitle = `${futureFields.title} — ${futurePeriodSelect}`;
 
-  // Canonical SSP ordering for the y-axis (top-to-bottom).
+  // SSP order for the y-axis, top to bottom.
   const canonicalOrder = ["ssp126", "ssp245", "ssp370", "ssp585"];
   const scenariosInData = [
     ...new Set(_data.map((d) => d.scenario.toLowerCase())),
   ];
 
-  // Colour map matches the existing Plot view's palette assignment so
-  // the SSP-X colour stays the same across view switches.
+  // Same colours as the ribbon view, so each SSP keeps its colour across views.
   const paletteColors = categoricalPaletteMap[paletteFuture];
 
   // One row per admin × scenario: the mean of the yearly means and of the yearly q17 / q83.
@@ -4190,7 +4165,7 @@ summary_futureProjections = () => {
       .map((s) => s.toUpperCase()),
   ];
 
-  // Shared x-axis across panels so visual comparison works.
+  // Shared x-axis so panels compare directly.
   const xMin = d3.min(summary, (d) => d.low);
   const xMax = d3.max(summary, (d) => d.high);
   const xPad = (xMax - xMin) * 0.1 || Math.abs(xMax) * 0.1 || 1;
@@ -4200,8 +4175,7 @@ summary_futureProjections = () => {
 
   const _unit = _lang(climateVarSelectFuture.unit) || "";
   const fmtSigned = d3.format("+,.1f");
-  // Label: "+1.4 °C [17–83 %: +0.7 to +2.1]" — explicit about what the
-  // bracket means, so it's not mistaken for ±1 σ (the prior wording).
+  // Label like "+1.4 °C [17–83 %: +0.7 to +2.1]". The bracket names its range so it isn't read as ±1σ.
   const labelFor = (d) => {
     const centre = `${fmtSigned(d.mean)}${_unit ? ` ${_unit}` : ""}`;
     const band = `${fmtSigned(d.low)} to ${fmtSigned(d.high)}`;
@@ -4269,8 +4243,7 @@ summary_futureProjections = () => {
             insetBottom: 10,
           }),
         ),
-        // Centre dot — full saturation so the mean reads clearly
-        // against the lighter whisker.
+        // Centre dot at full saturation, so the mean stands out from the whisker.
         Plot.dot(rowData, {
           x: "mean",
           y: "scenarioUpper",
@@ -4458,8 +4431,7 @@ stackbars_hazardExposure = () => {
     return Plot.plot({
       width,
       height: 60 + scenariosInData.length * 150,
-      // Wider left margin so long crop labels fit on a single line
-      // without wrapping (matches the exposure plot above).
+      // Wide left margin so long crop labels fit on one line.
       marginLeft: 140,
       marginRight: 80,
       marginTop: isFirst ? 70 : 35,

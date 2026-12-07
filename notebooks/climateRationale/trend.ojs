@@ -33,18 +33,14 @@ function _trend_normCdf(x) {
 }
 
 
-// Mann-Kendall + Theil-Sen stats for one series. Non-finite values are dropped.
-// opts: xValues (default 0..n-1), tfpwThreshold (pre-whiten above this |lag-1 AC|, default 0.1),
-// minN (default 20; fewer points returns { n, error }).
-// Returns n, slope, slopePerDecade, slopeLower95/Upper95, pValue, significant5pct, lag1AC,
-// usedTFPW, intercept, xStart, xEnd.
+// Mann-Kendall + Theil-Sen stats for one series. Pre-whitens when lag-1 autocorrelation
+// passes tfpwThreshold; under minN points it returns { n, error }.
 function mannKendall(values, opts) {
   const o = opts || {};
   const tfpwThreshold = o.tfpwThreshold == null ? 0.1 : o.tfpwThreshold;
   const minN = o.minN == null ? 20 : o.minN;
   const xValues = o.xValues;
 
-  // Drop non-finite pairs and sort by x.
   const cleaned = [];
   for (let i = 0; i < values.length; i++) {
     const yi = Number(values[i]);
@@ -71,7 +67,7 @@ function mannKendall(values, opts) {
   slopes.sort((a, b) => a - b);
   const slope = d3.median(slopes);
 
-  // Robust intercept, then lag-1 autocorrelation of the residuals.
+  // Median-based intercept, then lag-1 autocorrelation of the residuals.
   const intercept = d3.median(cleaned.map((d) => d.y - slope * d.x));
   const residuals = cleaned.map((d) => d.y - (slope * d.x + intercept));
   const lag1AC = _trend_lagAutocorr(residuals, 1);
@@ -142,9 +138,8 @@ function mannKendall(values, opts) {
 }
 
 
-// Plot marks for a trend line and its 95% slope band (not a prediction interval), one pair
-// per group. statsByGroup reuses precomputed mannKendall results keyed by group ("__all__"
-// without groupField). preserveFields + fx/fy route each group's marks into its facet.
+// Trend line and 95% slope band (not a prediction interval) per group. statsByGroup reuses
+// precomputed results ("__all__" without groupField); preserveFields keeps facet fields.
 function trendOverlayMarks(data, opts) {
   const o = opts || {};
   const xField = o.xField || "year";

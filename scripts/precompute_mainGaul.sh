@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Writes data/climateRationale/mainGaul.json: iso3 -> gaul0_code of each country's main
-# polygon (most admin1 regions), so the notebook can drop disputed territories without a
-# page-load query. Rerun from the repo root when GAUL boundaries change. Needs duckdb and jq.
+# Writes data/climateRationale/mainGaul.json: each country's main GAUL polygon, so the page
+# can drop disputed territories without a query. Rerun from the repo root when GAUL changes.
+# Needs duckdb and jq.
 
 set -euo pipefail
 
