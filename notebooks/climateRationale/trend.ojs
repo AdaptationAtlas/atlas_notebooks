@@ -1,32 +1,7 @@
-/**
- * trend.ojs
- *
- * Mann-Kendall trend test + Theil-Sen slope estimator, plus a
- * Plot-marks helper for drop-in overlay onto Observable Plot charts.
- *
- * Methodology follows the IPCC AR6 / WMO No. 1203 conventions
- * documented in
- *   playbook/handovers/climateRationale/context/04_observed-trend-best-practice.md
- *
- * Implements:
- *   - Theil-Sen median pairwise slope (robust to outliers, no
- *     normality assumption)
- *   - Mann-Kendall S-statistic with tie correction + normal-
- *     approximation p-value
- *   - 95 % CI on Theil-Sen via the MK S-statistic variance
- *     (Hollander-Wolfe rank-based bounds)
- *   - Trend-free pre-whitening (Yue et al. 2002) when |lag-1 AC|
- *     of detrended residuals exceeds threshold
- *
- * Used by:
- *   - notebooks/climateRationale/notebook.qmd Recent Changes
- *     observational timeseries (integrated 2026-05-21, commit 5c730e2)
- */
+// Trend statistics for the Recent Changes charts: Theil-Sen slope, Mann-Kendall test with
+// tie correction and trend-free pre-whitening (Yue et al. 2002), and Plot marks to draw them.
 
-
-/**
- * Lag-k autocorrelation of an array (Pearson).
- */
+// Lag-k autocorrelation (Pearson).
 function _trend_lagAutocorr(arr, lag) {
   const n = arr.length;
   if (n <= lag) return 0;
@@ -42,12 +17,7 @@ function _trend_lagAutocorr(arr, lag) {
   return den === 0 ? 0 : num / den;
 }
 
-
-/**
- * Standard-normal CDF via Abramowitz & Stegun 7.1.26 (erf
- * approximation). Accurate to ~1e-7 — more than enough for p-value
- * reporting at 5 % / 1 % thresholds.
- */
+// Standard-normal CDF (Abramowitz & Stegun 7.1.26), accurate to about 1e-7.
 function _trend_normCdf(x) {
   const sign = x < 0 ? -1 : 1;
   const a = Math.abs(x) / Math.sqrt(2);
@@ -63,47 +33,18 @@ function _trend_normCdf(x) {
 }
 
 
-/**
- * Mann-Kendall + Theil-Sen trend stats for a 1-D timeseries.
- *
- * @param {Array<number>} values - timeseries values in time order.
- *                                 null / undefined / NaN are dropped
- *                                 pairwise; the surviving x positions
- *                                 are taken as integer indices unless
- *                                 `xValues` is supplied.
- * @param {object} [opts]
- * @param {Array<number>} [opts.xValues] - explicit x positions (e.g.
- *                                         years). Must match `values`
- *                                         length. Defaults to
- *                                         0, 1, 2, ..., n-1.
- * @param {number} [opts.tfpwThreshold=0.1] - apply trend-free pre-
- *                                            whitening when |lag-1 AC|
- *                                            of detrended residuals
- *                                            exceeds this threshold.
- *                                            Set to Infinity to
- *                                            disable.
- * @param {number} [opts.minN=20] - minimum valid n; below this returns
- *                                  an `error` field. 20 is the rule-
- *                                  of-thumb floor for MK reliability
- *                                  (memo §6).
- * @returns {object} stats:
- *   {
- *     n, slope, slopePerDecade,
- *     slopeLower95, slopeUpper95,
- *     pValue, significant5pct,
- *     lag1AC, usedTFPW,
- *     intercept,            // intercept of the Theil-Sen line at x = xValues[0]
- *     xStart, xEnd,         // first and last x used (after NA drop)
- *     error                 // only present when n < minN
- *   }
- */
+// Mann-Kendall + Theil-Sen stats for one series. Non-finite values are dropped.
+// opts: xValues (default 0..n-1), tfpwThreshold (pre-whiten above this |lag-1 AC|, default 0.1),
+// minN (default 20; fewer points returns { n, error }).
+// Returns n, slope, slopePerDecade, slopeLower95/Upper95, pValue, significant5pct, lag1AC,
+// usedTFPW, intercept, xStart, xEnd.
 function mannKendall(values, opts) {
   const o = opts || {};
   const tfpwThreshold = o.tfpwThreshold == null ? 0.1 : o.tfpwThreshold;
   const minN = o.minN == null ? 20 : o.minN;
   const xValues = o.xValues;
 
-  // 1. Clean — drop NaN / null / undefined pairwise.
+  // Drop non-finite pairs and sort by x.
   const cleaned = [];
   for (let i = 0; i < values.length; i++) {
     const yi = Number(values[i]);
@@ -118,7 +59,7 @@ function mannKendall(values, opts) {
     return { n, error: `n < ${minN} (got ${n}); trend test not reliable` };
   }
 
-  // 2. Theil-Sen slope = median of all pairwise slopes.
+  // Theil-Sen slope: median of all pairwise slopes.
   const slopes = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
@@ -130,24 +71,13 @@ function mannKendall(values, opts) {
   slopes.sort((a, b) => a - b);
   const slope = d3.median(slopes);
 
-  // 3. Lag-1 AC on residuals from Theil-Sen line. Intercept = median
-  //    of (y - slope·x) — robust intercept matching the robust slope.
+  // Robust intercept, then lag-1 autocorrelation of the residuals.
   const intercept = d3.median(cleaned.map((d) => d.y - slope * d.x));
   const residuals = cleaned.map((d) => d.y - (slope * d.x + intercept));
   const lag1AC = _trend_lagAutocorr(residuals, 1);
 
-  // 4. Trend-free pre-whitening (Yue et al. 2002) if AC exceeds threshold.
-  //    Algorithm:
-  //      (a) Compute residuals r_t = y_t - (slope·x_t + intercept).
-  //      (b) Whiten the residuals: wr_t = r_t - lag1AC · r_{t-1}, with
-  //          wr_0 = r_0.
-  //      (c) Reconstruct test series: z_t = wr_t + slope·x_t + intercept.
-  //      (d) Run MK on z.
-  //    Validated against the Python reference in
-  //      playbook/handovers/climateRationale/context/05_trend-validation-reference.py
-  //    The earlier (incorrect) formulation whitened the OBSERVED
-  //    series and added slope·Δx per step — that's not what Yue
-  //    specifies and gave the wrong p when AC was moderate-to-strong.
+  // Trend-free pre-whitening (Yue et al. 2002): whiten the residuals, re-add the
+  // Theil-Sen line, and run the test on that series.
   let mkY = cleaned.map((d) => d.y);
   let usedTFPW = false;
   if (Math.abs(lag1AC) > tfpwThreshold) {
@@ -157,13 +87,11 @@ function mannKendall(values, opts) {
     for (let t = 1; t < n; t++) {
       whitenedResiduals[t] = tfpwResiduals[t] - lag1AC * tfpwResiduals[t - 1];
     }
-    // Re-add the deterministic Theil-Sen line so MK sees the trend
-    // through clean (whitened) noise.
     mkY = whitenedResiduals.map((wr, i) => wr + slope * cleaned[i].x + intercept);
     usedTFPW = true;
   }
 
-  // 5. MK S-statistic (count concordant minus discordant pairs).
+  // S statistic: concordant minus discordant pairs.
   let S = 0;
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
@@ -188,12 +116,10 @@ function mannKendall(values, opts) {
   // Two-sided p.
   const pValue = 2 * (1 - _trend_normCdf(Math.abs(Z)));
 
-  // 6. 95 % CI on Theil-Sen via Hollander-Wolfe rank bounds.
+  // 95% CI on the slope from Hollander & Wolfe (1973) rank bounds.
   const zAlpha2 = 1.959964; // z_{0.025}
   const cAlpha = zAlpha2 * Math.sqrt(varS);
   const N = slopes.length;
-  // Use the formulation from Hollander & Wolfe (1973) — slope ranked
-  // at (N - C_alpha)/2 (lower) and (N + C_alpha)/2 + 1 (upper).
   const lowerIdx = Math.max(0, Math.floor((N - cAlpha) / 2));
   const upperIdx = Math.min(N - 1, Math.floor((N + cAlpha) / 2));
   const slopeLower95 = slopes[lowerIdx];
@@ -216,43 +142,9 @@ function mannKendall(values, opts) {
 }
 
 
-/**
- * Build Plot marks for a trend overlay: line + (optional) 95 % CI band.
- * Caller spreads the returned array into `Plot.plot({ marks: [...] })`.
- *
- * The CI band represents *slope* uncertainty (envelope of Theil-Sen
- * lines with slope between slopeLower95 and slopeUpper95, anchored at
- * the midpoint of the x range). It is *not* a prediction interval.
- *
- * When `groupField` is supplied, the data is split per group and one
- * trend line + band is returned per group. Groups with n < minN are
- * silently skipped.
- *
- * @param {Array<object>} data
- * @param {object} [opts]
- * @param {string} [opts.xField="year"]
- * @param {string} [opts.yField="value"]
- * @param {string|null} [opts.groupField=null]
- * @param {boolean} [opts.showCI=true]
- * @param {number} [opts.ciOpacity=0.15]
- * @param {string} [opts.trendStroke="currentColor"]
- * @param {number} [opts.trendStrokeWidth=1.5]
- * @param {string} [opts.trendStrokeDasharray="4 3"]
- * @param {Array<string>} [opts.preserveFields=[]] - field names to copy
- *   from the source data onto each derived band/line row. Required when
- *   the marks need to participate in Plot.plot facet channels — e.g.
- *   `preserveFields: ["_fx","_fy"]` plus `fx:"_fx", fy:"_fy"` routes each
- *   group's trend overlay into its own facet cell in an Nx M grid.
- * @param {string|null} [opts.fx=null] - field name passed as `fx` channel
- *   to the internal Plot.line / Plot.areaY marks.
- * @param {string|null} [opts.fy=null] - field name passed as `fy` channel.
- * @param {object} [opts.mkOpts] - forwarded to mannKendall()
- * @param {Map<string,object>} [opts.statsByGroup] - precomputed mannKendall results,
- *   keyed by groupField (or "__all__" without grouping). When supplied, missing
- *   or invalid groups are skipped; no statistics are recomputed. The results must
- *   use the same xField/yField data as the marks.
- * @returns {Array<Plot.Mark>}
- */
+// Plot marks for a trend line and its 95% slope band (not a prediction interval), one pair
+// per group. statsByGroup reuses precomputed mannKendall results keyed by group ("__all__"
+// without groupField). preserveFields + fx/fy route each group's marks into its facet.
 function trendOverlayMarks(data, opts) {
   const o = opts || {};
   const xField = o.xField || "year";
@@ -268,7 +160,6 @@ function trendOverlayMarks(data, opts) {
   const fyField = o.fy || null;
   const mkOpts = o.mkOpts || {};
 
-  // Group data.
   const groups = new Map();
   if (groupField) {
     for (const d of data) {
@@ -295,15 +186,12 @@ function trendOverlayMarks(data, opts) {
     const xMid = (x0 + x1) / 2;
     const yMid = stats.intercept + stats.slope * xMid;
 
-    // Preserve-field values are constant within a group; pluck them from
-    // the first row and stamp onto every derived band/line row so the
-    // mark inherits them and Plot's facet channels resolve correctly.
+    // Copy facet fields from the group's first row onto the derived rows.
     const preserved = {};
     for (const f of preserveFields) preserved[f] = groupData[0]?.[f];
 
     if (showCI) {
-      // Envelope of lines through (xMid, yMid) with slope in
-      // [slopeLower95, slopeUpper95]. y1 = lower envelope, y2 = upper.
+      // Envelope of lines through the midpoint with slopes in the 95% CI.
       const band = sorted.map((d) => {
         const x = Number(d[xField]);
         const dx = x - xMid;
