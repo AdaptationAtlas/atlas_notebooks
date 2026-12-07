@@ -3737,23 +3737,8 @@ climateDataTools = {
 
 ```{ojs}
 climateProjectionInsight = (iso3) => {
-  /* ================================
-   * Templates
-   * ================================ */
-
-  const insightCopy = nbText.sections.futureProjections.quickInsight;
-  const temperatureTemplate = insightCopy.temperature;
-  const precipitationTemplate = insightCopy.precipitation;
-  const tempComparisonTemplate = insightCopy.tempComparison;
-  const precipComparisonTemplate = insightCopy.precipComparison;
-  const adminSummaryTemplate = insightCopy.adminSummary;
-  const uncertaintyNote = insightCopy.uncertaintyNote
-    ? insightCopy.uncertaintyNote
-    : "";
-
-  /* ================================
-   * Helpers
-   * ================================ */
+  const copy = nbText.sections.futureProjections.quickInsight;
+  const uncertaintyNote = copy.uncertaintyNote || "";
 
   const scenarioLabels = {
     ssp126: "very stringent mitigation",
@@ -3769,28 +3754,28 @@ climateProjectionInsight = (iso3) => {
 
   const selectScenarioComparison = (scenarios) => {
     if (scenarios.length === 2) return scenarios;
-
-    if (scenarios.includes("ssp245") && scenarios.includes("ssp370")) {
-      return ["ssp245", "ssp370"];
-    }
-
-    if (scenarios.includes("ssp245") && scenarios.includes("ssp585")) {
-      return ["ssp245", "ssp585"];
-    }
-
+    if (scenarios.includes("ssp245") && scenarios.includes("ssp370")) return ["ssp245", "ssp370"];
+    if (scenarios.includes("ssp245") && scenarios.includes("ssp585")) return ["ssp245", "ssp585"];
     // fallback: lowest vs highest forcing
     const sorted = [...scenarios].sort();
     return [sorted[0], sorted[sorted.length - 1]];
   };
 
+  // Rows by scenario; with two or more scenarios the primary is the higher-forcing one.
+  const scenarioSetup = (rows) => {
+    const byScenario = Object.fromEntries(d3.group(rows, (d) => d.scenario));
+    const scenarios = Object.keys(byScenario);
+    const comparePair = scenarios.length >= 2 ? selectScenarioComparison(scenarios) : null;
+    const primaryScenario = comparePair ? comparePair[1] : scenarios[0];
+    const primary = (hazard) => byScenario[primaryScenario].filter((d) => d.hazard === hazard);
+    return { byScenario, comparePair, primaryScenario, primary };
+  };
+
   const buildTempComparison = ({ comparePair, byScenario }) => {
     if (!comparePair) return "";
-
     const [base, compare] = comparePair;
-    const diff =
-      byScenario[compare][0].mean_anomaly - byScenario[base][0].mean_anomaly;
-
-    return Lang.reduceReplaceTemplateItems(tempComparisonTemplate, [
+    const diff = byScenario[compare][0].mean_anomaly - byScenario[base][0].mean_anomaly;
+    return Lang.reduceReplaceTemplateItems(copy.tempComparison, [
       { name: "midYear", value: getMidYear(byScenario[base][0].timeperiod) },
       { name: "compareScenario", value: compare.toUpperCase() },
       { name: "baseScenario", value: base.toUpperCase() },
@@ -3801,247 +3786,99 @@ climateProjectionInsight = (iso3) => {
 
   const buildPrecipComparison = ({ comparePair, byScenario }) => {
     if (!comparePair) return "";
-
     const [base, compare] = comparePair;
-
-    const baseTrend = climateDataTools.getTrend(
-      byScenario[base].filter((d) => d.hazard === "PTOT"),
-    );
-    const compTrend = climateDataTools.getTrend(
-      byScenario[compare].filter((d) => d.hazard === "PTOT"),
-    );
-
+    const baseTrend = climateDataTools.getTrend(byScenario[base].filter((d) => d.hazard === "PTOT"));
+    const compTrend = climateDataTools.getTrend(byScenario[compare].filter((d) => d.hazard === "PTOT"));
     if (!baseTrend || !compTrend) return "";
-
-    return Lang.reduceReplaceTemplateItems(precipComparisonTemplate, [
+    return Lang.reduceReplaceTemplateItems(copy.precipComparison, [
       { name: "baseScenario", value: base.toUpperCase() },
       { name: "compareScenario", value: compare.toUpperCase() },
-      {
-        name: "precipDiff",
-        value: (compTrend.perDecade - baseTrend.perDecade).toFixed(1),
-      },
-      {
-        name: "midYear",
-        value: getMidYear(byScenario[base][0].timeperiod),
-      },
+      { name: "precipDiff", value: (compTrend.perDecade - baseTrend.perDecade).toFixed(1) },
+      { name: "midYear", value: getMidYear(byScenario[base][0].timeperiod) },
     ]);
   };
 
-  /* ================================
-   * Data prep
-   * ================================ */
-
   const data = futureProjections_data;
-  const country = countryName(iso3);
-
   const countryData = data.filter((d) => d.iso3 === iso3 && !d.admin1_name);
   const adminData = data.filter((d) => d.iso3 === iso3 && d.admin1_name);
 
-  /* ================================
-   * Country-level narrative
-   * ================================ */
-
+  // Country narrative: a temperature paragraph, then precipitation when it has a trend.
   const buildCountryInsight = (rows, adminName) => {
     if (!rows.length) return null;
+    const setup = scenarioSetup(rows);
+    const { primaryScenario, primary } = setup;
 
-    // group by scenario
-    const byScenario = Object.fromEntries(d3.group(rows, (d) => d.scenario));
-
-    const scenarios = Object.keys(byScenario);
-    if (!scenarios.length) return null;
-
-    // comparison logic (shared everywhere)
-    const comparePair =
-      scenarios.length >= 2 ? selectScenarioComparison(scenarios) : null;
-
-    // primary scenario = higher forcing if comparison exists
-    const primaryScenario = comparePair ? comparePair[1] : scenarios[0];
-
-    /* ================================
-     * Temperature paragraph
-     * ================================ */
-
-    const tempData = byScenario[primaryScenario].filter(
-      (d) => d.hazard === "HSH-max",
-    );
+    const tempData = primary("HSH-max");
     const tempTrend = climateDataTools.getTrend(tempData);
     if (!tempTrend) return null;
+    // Inter-model SD of the temperature anomaly, averaged over the primary scenario's years.
+    const sdAnomalyTemp = d3.mean(tempData, (d) => d.sd_anomaly);
 
-    const tempComparison = buildTempComparison({ comparePair, byScenario });
+    const temperatureParagraph = Lang.reduceReplaceTemplateItems(copy.temperature, [
+      { name: "admin", value: adminName },
+      { name: "scenario", value: primaryScenario.toUpperCase() },
+      { name: "scenarioLabel", value: scenarioLabels[primaryScenario] || "climate" },
+      { name: "tempChange", value: Math.abs(tempTrend.totalChange).toFixed(2) },
+      { name: "startYear", value: tempTrend.startYear },
+      { name: "endYear", value: tempTrend.endYear },
+      { name: "tempPerDecade", value: Math.abs(tempTrend.perDecade).toFixed(2) },
+      { name: "tempComparison", value: buildTempComparison(setup) },
+      { name: "sdAnomaly", value: (sdAnomalyTemp ?? 0).toFixed(2) },
+    ]);
 
-    // Inter-model standard deviation of the temperature anomaly, averaged over the primary
-    // scenario's years.
-    const tempScenarioData =
-      byScenario[comparePair ? comparePair[1] : primaryScenario];
-    const sdAnomalyTemp = d3.mean(
-      tempScenarioData.filter((d) => d.hazard === "HSH-max"),
-      (d) => d.sd_anomaly,
-    );
-
-    const temperatureParagraph = Lang.reduceReplaceTemplateItems(
-      temperatureTemplate,
-      [
-        { name: "admin", value: adminName },
-        { name: "scenario", value: primaryScenario.toUpperCase() },
-        {
-          name: "scenarioLabel",
-          value: scenarioLabels[primaryScenario] || "climate",
-        },
-        {
-          name: "tempChange",
-          value: Math.abs(tempTrend.totalChange).toFixed(2),
-        },
-        { name: "startYear", value: tempTrend.startYear },
-        { name: "endYear", value: tempTrend.endYear },
-        {
-          name: "tempPerDecade",
-          value: Math.abs(tempTrend.perDecade).toFixed(2),
-        },
-        { name: "tempComparison", value: tempComparison },
-        {
-          name: "sdAnomaly",
-          value: (sdAnomalyTemp ?? 0).toFixed(2),
-        },
-      ],
-    );
-
-    /* ================================
-     * Precipitation paragraph
-     * ================================ */
-
-    const precipData = byScenario[primaryScenario].filter(
-      (d) => d.hazard === "PTOT",
-    );
+    const precipData = primary("PTOT");
     const precipTrend = climateDataTools.getTrend(precipData);
-
-    let precipitationParagraph = null;
-
-    if (precipTrend) {
-      const precipComparison = buildPrecipComparison({
-        comparePair,
-        byScenario,
-      });
-
-      const uPrecipData = byScenario[
-        comparePair ? comparePair[1] : primaryScenario
-      ].filter((d) => d.hazard === "PTOT");
-
-      // Inter-model standard deviation of seasonal precipitation,
-      // averaged across years of the displayed period.
-      const sdPrecip = d3.mean(uPrecipData, (d) => d.sd);
-
-      precipitationParagraph = Lang.reduceReplaceTemplateItems(
-        precipitationTemplate,
-        [
+    // Inter-model SD of seasonal precipitation, averaged across the period's years.
+    const precipitationParagraph = precipTrend
+      ? Lang.reduceReplaceTemplateItems(copy.precipitation, [
           { name: "admin", value: adminName },
           { name: "scenario", value: primaryScenario.toUpperCase() },
-          {
-            name: "precipChange",
-            value: precipTrend.perDecade.toFixed(1),
-          },
+          { name: "precipChange", value: precipTrend.perDecade.toFixed(1) },
           { name: "startYear", value: precipTrend.startYear },
           { name: "endYear", value: precipTrend.endYear },
-          { name: "precipComparison", value: precipComparison },
-          {
-            name: "sdPrecip",
-            value: (sdPrecip ?? 0).toFixed(1),
-          },
-        ],
-      );
-    }
-
-    /* ================================
-     * Final output (2 paragraphs max)
-     * ================================ */
+          { name: "precipComparison", value: buildPrecipComparison(setup) },
+          { name: "sdPrecip", value: (d3.mean(precipData, (d) => d.sd) ?? 0).toFixed(1) },
+        ])
+      : null;
 
     const body = precipitationParagraph
       ? `${temperatureParagraph}\n\n${precipitationParagraph}`
       : temperatureParagraph;
     return uncertaintyNote ? `${body}\n\n_${uncertaintyNote}_` : body;
   };
-  /* ================================
-   * Admin-level compact summaries
-   * ================================ */
 
+  // One compact line per region.
   const buildAdminSummary = (rows, adminName) => {
     if (!rows.length) return null;
-
-    const byScenario = Object.fromEntries(d3.group(rows, (d) => d.scenario));
-
-    const scenarios = Object.keys(byScenario);
-    const comparePair =
-      scenarios.length >= 2 ? selectScenarioComparison(scenarios) : null;
-
-    const primaryScenario = comparePair
-      ? comparePair[1] // higher forcing
-      : scenarios[0];
-
-    // temperature trend
-    const tempTrend = climateDataTools.getTrend(
-      byScenario[primaryScenario].filter((d) => d.hazard === "HSH-max"),
-    );
+    const { byScenario, comparePair, primary } = scenarioSetup(rows);
+    const tempTrend = climateDataTools.getTrend(primary("HSH-max"));
     if (!tempTrend) return null;
-
-    // precipitation trend (optional)
-    const precipTrend = climateDataTools.getTrend(
-      byScenario[primaryScenario].filter((d) => d.hazard === "PTOT"),
-    );
-
-    // temperature difference (mean anomaly only)
-    let tempDiff = "n/a";
-    if (comparePair) {
-      const [base, compare] = comparePair;
-      const baseVal = byScenario[base][0].mean_anomaly;
-      const compVal = byScenario[compare][0].mean_anomaly;
-      tempDiff = Math.abs(compVal - baseVal).toFixed(2);
-    }
-
+    const precipTrend = climateDataTools.getTrend(primary("PTOT"));
     const [compareLow, compareHigh] = comparePair ?? [];
+    const tempDiff = comparePair
+      ? Math.abs(byScenario[compareHigh][0].mean_anomaly - byScenario[compareLow][0].mean_anomaly).toFixed(2)
+      : "n/a";
 
-    return Lang.reduceReplaceTemplateItems(adminSummaryTemplate, [
+    return Lang.reduceReplaceTemplateItems(copy.adminSummary, [
       { name: "admin", value: adminName },
-      {
-        name: "tempChange",
-        value: Math.abs(tempTrend.totalChange).toFixed(2),
-      },
-      {
-        name: "tempPerDecade",
-        value: Math.abs(tempTrend.perDecade).toFixed(2),
-      },
+      { name: "tempChange", value: Math.abs(tempTrend.totalChange).toFixed(2) },
+      { name: "tempPerDecade", value: Math.abs(tempTrend.perDecade).toFixed(2) },
       { name: "tempDiff", value: tempDiff },
       { name: "compareLow", value: compareLow?.toUpperCase() || "—" },
       { name: "compareHigh", value: compareHigh?.toUpperCase() || "—" },
-      {
-        name: "precipChange",
-        value: precipTrend ? precipTrend.perDecade.toFixed(1) : "n/a",
-      },
+      { name: "precipChange", value: precipTrend ? precipTrend.perDecade.toFixed(1) : "n/a" },
     ]);
   };
 
-  /* ================================
-   * Assemble output
-   * ================================ */
+  const countryInsight = buildCountryInsight(countryData, countryName(iso3));
+  const adminInsights = adminData.length > 0
+    ? [
+        "**Subnational patterns**",
+        ...d3.groups(adminData, (d) => d.admin1_name).map(([name, rows]) => `- ${buildAdminSummary(rows, name)}`),
+      ].join("\n")
+    : "";
 
-  const countryInsight = buildCountryInsight(countryData, country);
-
-  const adminInsights =
-    adminData.length > 0
-      ? [
-          "**Subnational patterns**",
-          ...[...new Set(adminData.map((d) => d.admin1_name))].map(
-            (admin1Name) => {
-              const rows = adminData.filter(
-                (d) => d.admin1_name === admin1Name,
-              );
-              return `- ${buildAdminSummary(rows, admin1Name)}`;
-            },
-          ),
-        ].join("\n")
-      : "";
-
-  return adminInsights
-    ? `${countryInsight}\n\n${adminInsights}`
-    : countryInsight;
+  return adminInsights ? `${countryInsight}\n\n${adminInsights}` : countryInsight;
 };
 ```
 
