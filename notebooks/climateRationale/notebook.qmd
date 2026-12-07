@@ -472,7 +472,7 @@ loaderDiv("plotProductionTrends");
 
 ```{ojs}
 viewof prod_type = Inputs.select(
-  [null, "all_ungrouped", ...Object.keys(exposure_groups)],
+  [null, "all_ungrouped", ...Object.keys(mapSpamCrops)],
   {
     format: (d) => {
       if (d === null) return ui.allGrouped;
@@ -2213,7 +2213,7 @@ viewof viewHazardExposure = Inputs.select(["plot", "table"], {
 ```{ojs}
 inputTemplate()([
   Inputs.bind(
-    Inputs.select([null, ...Object.keys(exposure_groups)], {
+    Inputs.select([null, ...Object.keys(mapSpamCrops)], {
       format: (d) => d || ui.allCommodities,
       value: null,
       label: ui.productionType,
@@ -2637,12 +2637,7 @@ observationalSources = nbData.observationalSources;
 
 // iso3 → gaul0_code of the main country polygon, excluding disputed territories.
 // Precomputed; regenerate with scripts/precompute_mainGaul.sh when GAUL boundaries change.
-mainGaul = {
-  const obj = await FileAttachment("/data/climateRationale/mainGaul.json").json();
-  const map = new Map();
-  for (const [iso3, gaul0_code] of Object.entries(obj)) map.set(iso3, gaul0_code);
-  return map;
-}
+mainGaul = new Map(Object.entries(await FileAttachment("/data/climateRationale/mainGaul.json").json()));
 
 // One DuckDB client holding a view per key. Queries on one client run one at a
 // time, so the slow remote scans each get their own.
@@ -2727,7 +2722,7 @@ dbFutureHive = {
 ```{ojs}
 gdp_plotData = {
   const bind = createSqlBindings();
-  const resp = await dbKeyFacts.query(`
+  return dbKeyFacts.query(`
     SELECT iso3,
       sector,
       year,
@@ -2743,13 +2738,12 @@ gdp_plotData = {
     WHERE iso3 IN (${bind.list(admin0Iso3)})
     AND sector != 'total'
     AND year = 2022
-  `, bind.params)
-  return resp
+  `, bind.params);
 }
 
 landuse_plotData = {
   const bind = createSqlBindings();
-  const resp = await dbKeyFacts.query(`
+  return dbKeyFacts.query(`
     SELECT iso3,
       sub_group,
       "group",
@@ -2763,8 +2757,7 @@ landuse_plotData = {
     FROM a0_landuse
     WHERE iso3 IN (${bind.list(admin0Iso3)})
     AND year = 2021
-  `, bind.params)
-  return resp
+  `, bind.params);
 }
 ```
 
@@ -2774,7 +2767,6 @@ pov_plotData = {
   const resp = await dbKeyFacts.query(`
     SELECT
       p.iso3,
-      p.admin0_name,
       p.admin1_name,
       g.group_name AS group,
       ROUND(
@@ -2817,15 +2809,8 @@ exposure_plotData = {
     AND ${sqlIn(bind, "iso3", admin0Iso3)}
     AND ${sqlAdmin1(bind, admin1Names)}
   `, bind.params);
-  const cropData = resp.map((row) => {
-    const category = cropCategoryMap.get(row.crop) || "other";
-    return { ...row, category };
-  });
-
-  return withAdminName(cropData)
+  return withAdminName(resp.map((row) => ({ ...row, category: cropCategoryMap.get(row.crop) || "other" })));
 }
-
-exposure_plotData
 ```
 
 ```{ojs}
@@ -2838,17 +2823,8 @@ cropTranslations = Object.fromEntries(
   ]),
 );
 
-exposure_groups = Object.fromEntries(
-  Object.entries(mapSpamCrops).map(([category, data]) => [
-    category,
-    data.items.map((item) => item.id),
-  ]),
-);
-
 cropCategoryMap = new Map(
-  Object.entries(exposure_groups).flatMap(([category, crops]) =>
-    crops.map((crop) => [crop, category]),
-  ),
+  Object.entries(mapSpamCrops).flatMap(([category, { items }]) => items.map(({ id }) => [id, category])),
 );
 ```
 
@@ -2870,22 +2846,11 @@ productionYearBounds = {
 // Years with data for the selected variable and country; clamps the year sliders.
 // Trade series are often shorter than production ones.
 productionAvailableYears = {
-  const fallback = {
-    min: productionYearBounds.min_year,
-    max: productionYearBounds.max_year,
-  };
-  if (productionTrends_raw.length === 0) return fallback;
-  const filtered = productionTrends_raw.filter(
-    (d) =>
-      d.variable === productionVar.id &&
-      d.value != null &&
-      d.value > 0,
+  const [min, max] = d3.extent(
+    productionTrends_raw.filter((d) => d.variable === productionVar.id && d.value > 0),
+    (d) => d.year,
   );
-  if (filtered.length === 0) return fallback;
-  return {
-    min: d3.min(filtered, (d) => d.year),
-    max: d3.max(filtered, (d) => d.year),
-  };
+  return min == null ? { min: productionYearBounds.min_year, max: productionYearBounds.max_year } : { min, max };
 }
 
 // One fetch per country: every commodity × variable × year row. Ranking, year filter, variable
@@ -2894,8 +2859,7 @@ productionTrends_raw = {
   if (!admin0Iso3.length) return [];
   const bind = createSqlBindings();
   const resp = await dbProductionTrends.query(`
-    SELECT iso3, item_code, commodity, commodity_group, type,
-           parent_raw, parent_raw_item_code, commodity_class,
+    SELECT iso3, item_code, commodity, commodity_group, type, commodity_class,
            variable, year, value
     FROM production_timeseries
     WHERE iso3 IN (${bind.list(admin0Iso3)})
@@ -2934,40 +2898,33 @@ productionTrends_filtered = {
       }));
   }
 
-  // Group by (iso3, commodity_group, year, variable). The unit is the same within a group.
-  const key = (d) =>
-    `${d.iso3}|${d.commodity_group}|${d.year}|${d.variable}`;
-  const grouped = d3.group(productionTrends_raw, key);
-  const rolled = [];
-  for (const [k, rows] of grouped) {
-    const [iso3, group, year, variable] = k.split("|");
-    if (!group || group === "null" || group === "undefined") continue;
+  // One row per country × group × year × variable, summing raw and processed items.
+  const groups = d3.flatRollup(productionTrends_raw, (rows) => rows,
+    (d) => d.iso3, (d) => d.commodity_group, (d) => d.year, (d) => d.variable);
+  return groups.filter(([, group]) => group).map(([iso3, group, year, variable, rows]) => {
     const rawRows = rows.filter((r) => r.type === "raw");
     const procRows = rows.filter((r) => r.type === "processed");
     const rawSum = d3.sum(rawRows, (r) => r.value);
     const procSum = d3.sum(procRows, (r) => r.value);
-    rolled.push({
+    return {
       iso3,
       adminName: rows[0].adminName,
       commodity: group,
       commodity_group: group,
       displayLabel: group,
-      year: +year,
+      year: Number(year),
       variable,
-      unit: rows[0].unit,
       value: rawSum + procSum,
       value_raw: rawSum,
       value_processed: procSum,
       hasByproducts: procSum > 0,
       n_items: rows.length,
-      // Item-name lists drive the tooltips so users can see exactly
-      // which FAOSTAT items are rolled into each group.
+      // Item names drive the tooltips, so users see which FAOSTAT items each group holds.
       rawItems: rawRows.map((r) => r.commodity),
       processedItems: procRows.map((r) => r.commodity),
       isRollup: true,
-    });
-  }
-  return rolled;
+    };
+  });
 }
 
 // Every commodity (or group, when rolled up) in the filtered view.
@@ -2978,21 +2935,12 @@ productionAvailableEntities = [
 // Top-N by mean value of the selected variable over the selected years.
 // With yield selected this ranks high-yield crops, not high-value ones.
 productionTopEntities = {
-  const yStart = Math.min(productionYearStart, productionYearEnd);
-  const yEnd = Math.max(productionYearStart, productionYearEnd);
+  const [yStart, yEnd] = d3.extent([productionYearStart, productionYearEnd]);
   if (productionTrends_filtered.length === 0) return [];
   const filtered = productionTrends_filtered.filter(
-    (d) =>
-      d.variable === productionVar.id &&
-      d.year >= yStart &&
-      d.year <= yEnd,
+    (d) => d.variable === productionVar.id && d.year >= yStart && d.year <= yEnd,
   );
-  const means = d3.rollup(
-    filtered,
-    (v) => d3.mean(v, (r) => r.value),
-    (d) => d.displayLabel,
-  );
-  return [...means.entries()]
+  return d3.rollups(filtered, (v) => d3.mean(v, (r) => r.value), (d) => d.displayLabel)
     .sort((a, b) => (b[1] ?? -Infinity) - (a[1] ?? -Infinity))
     .slice(0, productionTopN)
     .map(([displayLabel]) => displayLabel);
@@ -3001,16 +2949,10 @@ productionTopEntities = {
 // Filtered and display-formatted rows. Rolled-up rows carry the group label and the
 // raw/processed split for tooltips.
 productionTrends_data = {
-  const yStart = Math.min(productionYearStart, productionYearEnd);
-  const yEnd = Math.max(productionYearStart, productionYearEnd);
+  const [yStart, yEnd] = d3.extent([productionYearStart, productionYearEnd]);
   if (productionTrends_filtered.length === 0 || !commoditiesSelect.length) return [];
-  const isValue =
-    productionVar.id === "vop_intd15" ||
-    productionVar.id === "vop_usd15" ||
-    productionVar.id === "export_value" ||
-    productionVar.id === "export_value_usd15" ||
-    productionVar.id === "import_value" ||
-    productionVar.id === "import_value_usd15";
+  // Monetary values are stored in thousands.
+  const k = productionMonetaryVars.has(productionVar.id) ? 1000 : 1;
   const displayUnit =
     productionVar.id === "vop_intd15"
       ? "Int$ (constant 2014–2016)"
@@ -3044,14 +2986,10 @@ productionTrends_data = {
       iso3: d.iso3,
       commodity: d.displayLabel,
       year: d.year,
-      value: isValue ? d.value * 1000 : d.value,
-      // Rollup-aware extras for tooltips + Phase-2 visual splits:
-      value_raw:
-        isValue && d.isRollup ? d.value_raw * 1000 : d.value_raw ?? null,
-      value_processed:
-        isValue && d.isRollup
-          ? d.value_processed * 1000
-          : d.value_processed ?? null,
+      value: d.value * k,
+      // Only rolled-up rows carry the raw / processed split.
+      value_raw: d.isRollup ? d.value_raw * k : null,
+      value_processed: d.isRollup ? d.value_processed * k : null,
       isRollup: d.isRollup,
       hasByproducts: d.hasByproducts ?? false,
       n_items: d.n_items ?? 1,
@@ -3079,12 +3017,8 @@ hindcast_data = {
       admin0_name,
       admin1_name,
       season,
-      year,
       hazard,
-      mean,
-      mean_anomaly,
-      sd,
-      sd_anomaly
+      mean
       FROM historic_climate_timeseries
       WHERE 1=1
       AND ${sqlIn(bind, "iso3", admin0Iso3)}
@@ -3148,8 +3082,6 @@ futureProjections_dataAll = {
 futureProjections_data = futureProjections_dataAll.filter(
   (d) => d.timeperiod === futurePeriodSelect,
 )
-
-futureProjections_data;
 
 futureProjections_plotData = futureProjections_data.filter((d) => d.hazard === climateVarSelectFuture.id)
 ```
@@ -3237,8 +3169,6 @@ hazardExposure_dataAll = {
 hazardExposure_plotData = hazardExposure_dataAll.filter(
   (d) => d.timeframe === '1995-2014' || d.timeframe === futurePeriodSelect,
 )
-
-hazardExposure_plotData;
 ```
 
 ### Global Selectors
@@ -3325,12 +3255,7 @@ viewof climateVarSelectFuture = Inputs.select(futureHazards, {
 
 ```{ojs}
 // Must match the `period=` partition labels in nbData.json: they are used verbatim in SQL.
-futurePeriods = [
-  "2021-2040",
-  "2041-2060",
-  "2061-2080",
-  "2081-2100"
-]
+futurePeriods = ["2021-2040", "2041-2060", "2061-2080", "2081-2100"];
 
 viewof futurePeriodSelect = Inputs.input(futurePeriods[0]);
 
@@ -4145,8 +4070,7 @@ chart_productionTrends = () => {
   const commoditiesInPlot = [...new Set(_data.map((d) => d.commodity))];
   const colorRange = stretchPalette(categoricalPaletteMap[paletteProduction], commoditiesInPlot.length);
 
-  const yStart = Math.min(productionYearStart, productionYearEnd);
-  const yEnd = Math.max(productionYearStart, productionYearEnd);
+  const [yStart, yEnd] = d3.extent([productionYearStart, productionYearEnd]);
 
   const isStacked = viewProductionTrends === "stackedBar";
 
@@ -4317,8 +4241,7 @@ treemap_productionTrends = () => {
   const _data = productionTrends_data;
   if (_data.length === 0) return noDataPlaceholder();
 
-  const yStart = Math.min(productionYearStart, productionYearEnd);
-  const yEnd = Math.max(productionYearStart, productionYearEnd);
+  const [yStart, yEnd] = d3.extent([productionYearStart, productionYearEnd]);
 
   // Use the end year only; where it has no data, fall back to the latest earlier year
   // per admin × commodity. Grouping runs on all rows to keep the colour order.
