@@ -1,4 +1,15 @@
-import { readNotebookConfig, SITE_ROOT } from "./notebook.js";
+// This file lives in <site root>/helpers/. Deriving the root from it keeps
+// image paths working under a deploy prefix (gh-pages /atlas_notebooks/).
+const SITE_ROOT = new URL("../", import.meta.url);
+
+/** Read the notebook configuration that cmsContent.lua embeds at build. */
+function readNotebookConfig() {
+  const node = document.getElementById("atlas-notebook-config");
+  if (!node?.textContent) {
+    throw new Error("Missing #atlas-notebook-config; check the notebook's nb-config");
+  }
+  return JSON.parse(node.textContent);
+}
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 

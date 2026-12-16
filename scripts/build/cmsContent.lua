@@ -61,6 +61,7 @@ local textDir = nil
 local locales = { "en", "fr" } -- keep in sync with admin/config.yml
 local blocks = {} -- locale -> id -> { title, body } | false
 local runtimeConfigRaw = nil
+local runtimeTextRaw = nil -- widget strings for every locale, as one JSON object
 local notebookTitles = nil -- locale -> page title, for the citation
 local notebookContributors = nil -- manifest contributors groups
 local citationYear = nil -- from the entry's `date-modified`
@@ -121,6 +122,19 @@ local function applyNotebookConfig(meta)
 
 	textDir = config.textDir
 	runtimeConfigRaw = raw
+
+	-- Embed the widget strings too, so the OJS runtime reads them from the page
+	-- instead of fetching them (OJS can't build a FileAttachment path at runtime).
+	local textParts = {}
+	for _, locale in ipairs(locales) do
+		local textPath = projectRoot() .. "/" .. textDir .. "/" .. locale .. ".json"
+		local text = readFile(textPath)
+		if not text or not pcall(pandoc.json.decode, text) then
+			error("cmsContent: missing or invalid notebook text " .. textPath)
+		end
+		table.insert(textParts, ('"%s":%s'):format(locale, text))
+	end
+	runtimeTextRaw = "{" .. table.concat(textParts, ",") .. "}"
 	notebookTitles = config.title
 	notebookContributors = config.contributors
 	local modified = meta["date-modified"] and pandoc.utils.stringify(meta["date-modified"])
@@ -516,6 +530,7 @@ end
 local function getMeta(meta)
 	textDir = nil
 	runtimeConfigRaw = nil
+	runtimeTextRaw = nil
 	notebookTitles = nil
 	notebookContributors = nil
 	citationYear = nil
@@ -541,9 +556,12 @@ local function injectNotebookConfig(doc)
 	if not runtimeConfigRaw then
 		return doc
 	end
-	local safe = runtimeConfigRaw:gsub("</", "<\\/")
-	local script = ('<script id="atlas-notebook-config" type="application/json">%s</script>'):format(safe)
-	table.insert(doc.blocks, 1, pandoc.RawBlock("html", script))
+	local function jsonScript(id, raw)
+		local safe = raw:gsub("</", "<\\/")
+		return pandoc.RawBlock("html", ('<script id="%s" type="application/json">%s</script>'):format(id, safe))
+	end
+	table.insert(doc.blocks, 1, jsonScript("atlas-notebook-text", runtimeTextRaw))
+	table.insert(doc.blocks, 1, jsonScript("atlas-notebook-config", runtimeConfigRaw))
 	return doc
 end
 
