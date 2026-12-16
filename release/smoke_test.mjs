@@ -11,7 +11,8 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 const inventory = JSON.parse(readFileSync('release/RELEASE_AUDIT.json', 'utf8'));
-const paths = Object.keys(inventory.private_sha256);
+const cloud = JSON.parse(readFileSync('helpers/atlasCloud.js','utf8').split('export const assets = ')[1].split(';')[0]);
+const paths = Object.keys(inventory.private_sha256).filter(path => !(path in cloud));
 const folder = process.env.REVIEW_ROOT;
 const pwPath = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const { chromium } = await import(pwPath);

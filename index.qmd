@@ -133,6 +133,44 @@ html`<p id="phase-summary">${report ? place+" · "+report.reported+". The highes
 ::: {.rule}
 :::
 
+## Kenya trade by commodity
+
+<p>Source: <a href="https://comtradeplus.un.org/">UN Comtrade</a> for partner flows and cut roses, and <a href="https://www.fao.org/faostat/">FAOSTAT</a> for other trade balances. Atlas grouped annual flows and calculated shares and unit prices. Free access under <a href="https://uncomtrade.org/docs/re-dissemination-of-data/">UN terms</a> and <a href="https://www.fao.org/contact-us/terms/db-terms-of-use/en/">FAO terms including CC BY 4.0</a>. No endorsement implied.</p>
+
+```{ojs}
+//| output: false
+cloudTables = {
+  const cloud = await import(new URL("helpers/atlasCloud.js", location.href).href)
+  const urls = await cloud.verifiedCloud()
+  window._ojs.runtime.setLocalResolver(urls)
+  return DuckDBClient.of({balances:FileAttachment("/data/KE-enso-explorer/kenya_trade_macro_display.parquet"), partners:FileAttachment("/data/KE-enso-explorer/kenya_trade_partners.parquet")})
+}
+```
+
+```{ojs}
+//| output: false
+annualTrade = Array.from(await cloudTables.query("SELECT commodity_label, year::INTEGER AS yr, imports_t, exports_t FROM balances WHERE trade_observed ORDER BY commodity_label, yr DESC"))
+```
+
+```{ojs}
+viewof tradeCrop = Inputs.select([...new Set(annualTrade.map(r=>r.commodity_label))],{label:"Commodity"})
+```
+
+```{ojs}
+viewof tradeYear = Inputs.select(annualTrade.filter(r=>r.commodity_label===tradeCrop).map(r=>r.yr),{label:"Trade year", format:String})
+```
+
+```{ojs}
+{
+  const row = annualTrade.find(r=>r.commodity_label===tradeCrop && r.yr===tradeYear)
+  const top = Array.from(await cloudTables.query("SELECT p.flow_direction, p.partner_name, p.partner_share_pct FROM partners p JOIN balances b USING(commodity_id,year) WHERE b.commodity_label=? AND b.year=? AND p.partner_share_pct IS NOT NULL QUALIFY row_number() OVER (PARTITION BY flow_direction ORDER BY partner_share_pct DESC,partner_name)=1 ORDER BY flow_direction",[tradeCrop,tradeYear]))
+  const tonnes = v=>v==null?"unreported":Number(v).toLocaleString("en-GB")+" t"
+  return html`<div id="trade-summary"><strong>${tradeCrop} · ${tradeYear}</strong><p>Imports ${tonnes(row.imports_t)} · Exports ${tonnes(row.exports_t)}</p>${top.length?top.map(x=>html`<p>Leading ${x.flow_direction.toLowerCase()} partner by value · ${x.partner_name} (${x.partner_share_pct.toFixed(1)}%)</p>`):"Partner shares unavailable for this selection."}</div>`
+}
+```
+
+Partner shares use reported world trade value. Commodity definitions can differ between sources. Missing observations remain unreported.
+
 ### Sources and scope
 
 Rainfall comes from [CHIRPS v3](https://www.chc.ucsb.edu/data/chirps3). Ocean indices come from [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/data/indices/). Atlas calculated county seasonal totals and anomalies. County codes come from [FAO GAUL 2024](https://data.apps.fao.org/catalog/iso/34f97afc-6218-459a-971d-5af1162d318a) using [IEBC data via OCHA](https://data.humdata.org/dataset/cod-ab-ken).
