@@ -1,6 +1,14 @@
 // The public host never receives the selected inputs. OJS only starts once
 // every local file matches the reviewed edition. URLs die with this page.
-function openLocalEdition(expected, start) {
+async function openLocalEdition(expected, start) {
+  const {assets, verifiedCloud} = await import(new URL("../../helpers/atlasCloud.js", location.href));
+  const held = Object.keys(expected).filter(path => !Object.hasOwn(assets, path));
+  if (Object.keys(assets).some(path => assets[path].sha256 !== expected[path]))
+    throw Error("Data manifest differs from reviewed edition.");
+  if (!held.length) {
+    window._ojs.runtime.setLocalResolver(await verifiedCloud());
+    return start();
+  }
   const dialog = document.createElement('dialog');
   dialog.id = 'atlas-review';
   dialog.setAttribute('aria-labelledby', 'atlas-review-title');
@@ -16,11 +24,11 @@ function openLocalEdition(expected, start) {
     #atlas-review [role=status]{color:#8b371e;min-height:1.5em;margin:.6rem 0}
     </style>
     <h2 id="atlas-review-title">Kenya ENSO Explorer · Full review</h2>
-    <p>For the complete county and national notebook, select all ${Object.keys(expected).length} authorized input files together. They stay in this tab. Closing it clears access.</p>
+    <p>For the complete county and national notebook, select all ${held.length} authorized input files together. They stay in this tab. Closing it clears access.</p>
     <p>Only select files on a trusted Atlas build. You can also run the notebook on your own computer.</p>
     <input type="file" multiple aria-label="Select local review files">
     <div role="status"></div>
-    <a href="../../index.html">Explore the public county data without local files →</a>`;
+    <a href="../../index.html">Explore county rainfall and national trade without local files →</a>`;
   document.body.appendChild(dialog);
   dialog.addEventListener('cancel', e => { e.preventDefault(); location.replace('../../index.html'); });
   dialog.showModal();
@@ -31,11 +39,12 @@ function openLocalEdition(expected, start) {
     try {
       if (!window.crypto.subtle) throw Error('Open over HTTPS or localhost to verify the data.');
       const files = new Map(Array.from(picker.files, file => [file.name, file]));
-      if (picker.files.length !== Object.keys(expected).length || files.size !== picker.files.length)
+      if (picker.files.length !== held.length || files.size !== picker.files.length)
         throw Error('Select the complete set of review files together.');
       status.textContent = 'Verifying this edition…';
       const verified = {};
       for (const [path, digest] of Object.entries(expected)) {
+        if (Object.hasOwn(assets, path)) continue;
         const file = files.get(path.split('/').pop());
         if (!file) throw Error('A required input is missing. Check your review folder.');
         const bytes = await file.arrayBuffer();
@@ -45,7 +54,7 @@ function openLocalEdition(expected, start) {
         verified['/' + path] = new Blob([bytes], {type: file.type || 'application/octet-stream'});
       }
       const urls = Object.fromEntries(Object.entries(verified).map(([k,b]) => [k,URL.createObjectURL(b)]));
-      window._ojs.runtime.setLocalResolver(urls);
+      window._ojs.runtime.setLocalResolver({...await verifiedCloud(), ...urls});
       picker.value = '';
       dialog.close();
       dialog.remove();

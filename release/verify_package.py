@@ -22,9 +22,9 @@ for path in set(rules["exclude"]) | set(rules["hold_verify"]):
     if (root / path).exists():
         raise SystemExit(f"Unexpected data file: {path}")
 release = json.loads((root / "data/KE-enso-explorer/release.json").read_text())
-if (release["version"], release["build"]) != ("3.15.0", "303120301"):
+if (release["version"], release["build"]) != ("3.15.0", "303121601"):
     raise SystemExit("Unexpected notebook version or build")
-print(f"Verified {len(rows)} files and data exclusions for build 303120301.")
+print(f"Verified {len(rows)} files and data exclusions for build 303121601.")
 
 if args.runtime:
     audit = json.loads((root / "release/RELEASE_AUDIT.json").read_text())

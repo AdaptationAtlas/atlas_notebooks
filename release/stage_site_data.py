@@ -22,8 +22,12 @@ def references(source):
     return set(re.findall(r'FileAttachment\("/?(data/[^"]+)"\)', source.read_text()))
 
 private = set(audit["private_sha256"])
+assets = json.loads((root/"helpers/atlasCloud.js").read_text().split("export const assets = ")[1].split(";")[0])
+for name, asset in assets.items():
+    if audit["private_sha256"].get(name) != asset["sha256"] or not asset["url"].startswith("https://digital-atlas.s3.amazonaws.com/"):
+        raise SystemExit("Unverified cloud attachment")
 if (private != references(root / notebook) - public or private != set(audit["runtime_refs_not_shipped"])
-        or not private <= blocked or public & blocked or references(root / "index.qmd") - public):
+        or not private <= blocked or public & blocked or references(root / "index.qmd") - public - set(assets)):
     raise SystemExit("Attachment inventory differs from release manifest.")
 start = "window._ojs.runtime.interpretFromScriptTags()"
 if page.is_file() and "/* atlas-local-inputs */" not in page.read_text():
@@ -44,4 +48,4 @@ for rel in public:
     dest = site / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / rel, dest)
-print(f"Staged {len(public)} files. {len(private)} local inputs excluded from public output.")
+print(f"Staged {len(public)} files. {len(assets)} remote inputs and {len(private)-len(assets)} local inputs excluded from public output.")

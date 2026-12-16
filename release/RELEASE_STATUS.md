@@ -1,9 +1,7 @@
-# Kenya ENSO Explorer · 3.15.0 · build 303120301
+# Kenya ENSO Explorer · 3.15.0 · build 303121601
 
-## Atlas runtime revision 3 · 16 December 2026
+The 16 December beta uses the data edition from build 303120301. County rainfall and food security and Kenya trade are available without selecting files. The complete review combines two remote tables with 21 authorized private inputs. The offline review route retains the full 23-file inventory.
 
-The full notebook follows source commit `6c6ecf25208f221420feb72c50cae4baf552e9a4`. Its calculations and input edition are unchanged. Source links point to Atlas. Corrected food-security credits distinguish FEWS NET classifications from IPC Partnership results.
+The free trade view reads one edition of the UN Comtrade partner and cut rose data. All version links use the same data. The 256 original responses contain 8,473 rows including records omitted from display. Even counting the entire input twice gives 16,946 records. Check all retained editions before adding data. The count covers this notebook database only.
 
-The static entry point shows the public county view. The complete review notebook reads 23 packaged attachments and 23 verified local attachments. There is no automatic mirror. The local review command can supply the same inputs from outside the repository. The two routes share notebook code. Git and public hosting receive neither the private input files nor a link to a hosted copy.
-
-The [rights matrix](RIGHTS_PROVENANCE_MATRIX.md) records provider-specific limits. The [release manifest](release_manifest.json) sets the public allowlist. The [audit](RELEASE_AUDIT.json) identifies the original deployment for traceability and binds local inputs to their hashes. Earlier release checks requiring the full development archive remain separate.
+The application credits [UN Comtrade](https://comtradeplus.un.org/) and [FAOSTAT](https://www.fao.org/faostat/). The [UN redistribution conditions](https://uncomtrade.org/docs/re-dissemination-of-data/) and [FAO database terms](https://www.fao.org/contact-us/terms/db-terms-of-use/en/) apply. The repository and rendered package exclude all 23 data files. External hosting is separate from repository inclusion.

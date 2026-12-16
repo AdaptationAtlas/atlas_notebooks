@@ -2,11 +2,11 @@
 
 An interactive Quarto / Observable JavaScript notebook on how El Niño–Southern Oscillation (ENSO, tracked with NOAA CPC's Relative Oceanic Niño Index), the Indian Ocean Dipole and the Western-V gradient shape Kenya's rains, harvests, rangelands, flood exposure and humanitarian operations. It has two views: **County** (all 47 counties, constituency detail where available) and **Kenya**, a national overview added after the Tegemeo Institute walkthrough.
 
-**Beta review edition · v3.15.0 · build 303120301 · 3 December 2026**
+**Beta review edition · v3.15.0 · build 303121601 · 16 December 2026**
 
 [Full notebook source](notebooks/KE-enso-explorer/notebook_v3.qmd) · [Release notes](release/RELEASE_STATUS.md)
 
-This [Africa Agriculture Adaptation Atlas](https://adaptationatlas.cgiar.org/) edition has two entry points. The public county view opens with packaged data. The complete review notebook needs 23 separately authorized files on the viewer’s computer. There is no fallback to a personal repository or an alternate data host.
+This [Africa Agriculture Adaptation Atlas](https://adaptationatlas.cgiar.org/) edition has two entry points. The public view combines county rainfall and food security with national trade calculated in the browser using two verified cloud tables. The complete review notebook needs 21 separately authorized files on the viewer’s computer. The remaining 21 exclude the two national trade tables. The optional offline review server still takes the original 23-file set.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ python3 release/verify_package.py --runtime
 python3 -m http.server 8791 --bind 127.0.0.1 --directory _site
 ```
 
-Open `http://127.0.0.1:8791/` for county rainfall, ENSO and food security context. Use the full notebook link for all review views. On a trusted HTTPS site or localhost, select the 23 matching input files together. Only the exact edition listed in [the SHA-256 inventory](release/RELEASE_AUDIT.json) activates the notebook. Files are read into browser memory. The loader does not upload them. Reloading requires a new selection. The page also runs third-party scripts. Only use inputs authorized for this environment.
+Open `http://127.0.0.1:8791/` for county rainfall, ENSO and food security context. Use the full notebook link for all review views. On a trusted HTTPS site or localhost, select the 21 matching input files together. Only the exact edition listed in [the SHA-256 inventory](release/RELEASE_AUDIT.json) activates the notebook. Files are read into browser memory. The loader does not upload them. Reloading requires a new selection. The page also runs third-party scripts. Only use inputs authorized for this environment.
 
 ### Local review with an existing data directory
 
