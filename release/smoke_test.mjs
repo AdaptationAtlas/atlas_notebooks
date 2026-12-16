@@ -23,7 +23,7 @@ for (const scope of ['county', 'kenya']) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
   const failed = [];
   const consoleErrors = [];
-  page.on('requestfailed', r => failed.push(r.url()));
+  page.on('requestfailed', r => failed.push((r.failure()?.errorText || "failed") + " " + r.url()));
   page.on('response', r => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300)); });
   page.on('pageerror', e => consoleErrors.push(`pageerror: ${String(e).slice(0, 300)}`));
@@ -54,6 +54,8 @@ for (const scope of ['county', 'kenya']) {
         }, sub);
         await page.waitForTimeout(SETTLE);
       }
+      // The raster grid streams multiple years and can outlast the tab delay.
+      await page.locator('#rasterProgressCount').waitFor({ state: 'hidden', timeout: 90000 });
       const state = await page.evaluate(() => {
         const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const errs = Array.from(document.querySelectorAll('.observablehq--error')).filter(vis)
