@@ -1,4 +1,4 @@
-import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7/+esm";
+import { mean, median, quantileSorted, shuffle } from "https://cdn.jsdelivr.net/npm/d3-array@3.2.5/+esm";
 
 /** Estimate proportional loss reduction by simulating baseline and changed CVs. */
 export function avlossCalc(
@@ -32,13 +32,13 @@ export function avlossCalc(
   const withArr = rnorm(reps, sd_with);
   const withoutArr = rnorm(reps, sd_without);
 
-  const median = (arr) =>
+  const estimateMedian = (arr) =>
     approx
-      ? d3.median(d3.shuffle(Array.from(arr)).slice(0, 50000)) // fast sample median
-      : d3.median(arr);
+      ? median(shuffle(Array.from(arr)).slice(0, 50000)) // fast sample median
+      : median(arr);
 
-  const medWith = median(withArr);
-  const medWithout = median(withoutArr);
+  const medWith = estimateMedian(withArr);
+  const medWithout = estimateMedian(withoutArr);
 
   let with_lh = 0,
     without_lh = 0,
@@ -103,10 +103,10 @@ export function npvDiscreteCumulative(values, discountRate) {
 function quantileSummary(values, qLow = 0.1, qMid = 0.5, qHigh = 0.9) {
   const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   return {
-    p10: d3.quantileSorted(sorted, qLow) ?? null,
-    p50: d3.quantileSorted(sorted, qMid) ?? null,
-    p90: d3.quantileSorted(sorted, qHigh) ?? null,
-    mean: sorted.length ? d3.mean(sorted) : null,
+    p10: quantileSorted(sorted, qLow) ?? null,
+    p50: quantileSorted(sorted, qMid) ?? null,
+    p90: quantileSorted(sorted, qHigh) ?? null,
+    mean: sorted.length ? mean(sorted) : null,
     n: sorted.length,
   };
 }
