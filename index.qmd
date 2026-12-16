@@ -1,12 +1,144 @@
 ---
-title: "ENSO Explorer — Kenya"
-pagetitle: "ENSO Explorer — Kenya"
+title: "Kenya ENSO Explorer"
+pagetitle: "Kenya ENSO Explorer · Africa Agriculture Adaptation Atlas"
 toc: false
+page-layout: full
 format:
   html:
-    include-in-header:
-      - text: |
-          <meta http-equiv="refresh" content="0; url=notebooks/KE-enso-explorer/notebook_v3.html">
+    title-block-style: none
 ---
 
-[Open the ENSO Explorer — Kenya](notebooks/KE-enso-explorer/notebook_v3.html)
+```{=html}
+<style>
+#atlas-public{max-width:1080px;margin:2rem auto 4rem;color:#153947}
+#atlas-public .eyebrow{font-weight:700;color:#006b66;letter-spacing:.12em;font-size:.78rem;text-transform:uppercase}
+#atlas-public h1{color:#12394b;letter-spacing:-.04em;font-size:clamp(2.4rem,5vw,4rem);margin:.45rem 0 .8rem}
+#atlas-public h2{font-weight:650;letter-spacing:-.02em;font-size:1.42rem;color:#173947;padding-bottom:.6rem;margin-top:2rem}
+#atlas-public p{max-width:80ch}
+#atlas-public .controls,#atlas-public .metrics{display:flex;flex-wrap:wrap;gap:1rem;margin:1.35rem 0}
+#atlas-public .controls>div{flex:1 1 245px;min-width:0}
+#atlas-public .controls form{width:100%;max-width:100%;font:inherit}
+#atlas-public .controls select{background:white;border:1px solid #89aaa9;border-radius:.35rem;padding:.5rem;max-width:100%;font-size:1rem}
+#atlas-public .metrics>div{flex:1 1 170px;padding:1rem 1.25rem;background:#edf6f4;border-top:3px solid #00796e}
+#atlas-public .metrics strong{font-size:1.85rem;font-weight:650;display:block;line-height:1.45;font-variant-numeric:tabular-nums}
+#atlas-public .metrics small,#atlas-public .note{font-size:.92rem;color:#49616b}
+#atlas-public .note{max-width:none}
+#atlas-public .rule{height:4px;background:#06756f;width:4rem;margin:2.2rem 0 1rem}
+#atlas-public a{color:#00645d;text-decoration:underline}
+#atlas-public figure{margin:0}
+@media(max-width:620px){
+#atlas-public{margin-top:.65rem;font-size:1rem}
+#atlas-public .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+#atlas-public .metrics>div{padding:.75rem;font-size:.85rem;line-height:1.4}
+#atlas-public .metrics small{font-size:.78rem}
+#atlas-public .metrics strong{font-size:clamp(1rem,5vw,1.4rem)}
+#atlas-public .controls{gap:.3rem}
+#atlas-public .controls form{margin-bottom:0}
+}
+</style>
+```
+
+::: {#atlas-public}
+
+[Kenya · 1981–2025 · Public beta]{.eyebrow}
+
+# Kenya ENSO Explorer
+
+[Open the full county and national notebook with authorized local data](notebooks/KE-enso-explorer/notebook_v3.html)
+
+How did rainfall vary with the El Niño–Southern Oscillation (ENSO)? Compare a county’s long or short rains with its 1991–2020 average. Choose a year to highlight it on both charts.
+
+```{ojs}
+//| output: false
+publicDB = DuckDBClient.of({
+  seasons: FileAttachment("data/KE-enso-explorer/enso_outlook_base.parquet"),
+  counties: FileAttachment("data/KE-enso-explorer/county_key.parquet"),
+  phases: FileAttachment("data/KE-enso-explorer/ipc_county.parquet")
+})
+rain = publicDB.query(`SELECT k.county, s.year::INTEGER AS yr, s.season, s.ptot, s.clim_mean, s.anomaly_pct, s.roni_conc
+  FROM seasons s JOIN counties k USING (gaul1_code)
+  WHERE s.is_county ORDER BY s.year, k.county`)
+food = publicDB.query(`SELECT county, reporting_date::DATE::VARCHAR AS reported, max_phase::INTEGER AS phase,
+  n_units::INTEGER AS units FROM phases WHERE scenario_name='Current Situation'
+  ORDER BY reporting_date DESC`)
+countyNames = Array.from(new Set(Array.from(rain,r=>r.county))).sort()
+```
+
+::: {.controls}
+
+```{ojs}
+viewof place = Inputs.select(countyNames, {label:"County", value:"Marsabit"})
+```
+
+```{ojs}
+viewof windowName = Inputs.select(["Oct–Dec", "Mar–May"], {label:"Rains"})
+```
+
+```{ojs}
+viewof highlightYear = Inputs.select(Array.from({length:45},(_,i)=>2025-i), {label:"Year", value:2025, format:String})
+```
+
+:::
+
+```{ojs}
+//| output: false
+series = Array.from(rain).filter(r=>r.county===place && r.season===(windowName==="Mar–May"?"MAM":"OND"))
+chosen = series.find(r=>r.yr===highlightYear)
+report = Array.from(food).find(r=>r.county===place)
+barColor = d => d.yr===highlightYear ? "#172e44" : d.anomaly_pct<0 ? "#be602d" : "#00796e"
+```
+
+```{ojs}
+html`<div class="metrics" id="summary" aria-live="polite">
+<div><small>${place} · ${windowName} ${highlightYear}</small><strong>${chosen.ptot.toFixed(1)} mm</strong>Seasonal rainfall</div>
+<div><small>1991–2020 average</small><strong>${chosen.clim_mean.toFixed(1)} mm</strong>Same county and season</div>
+<div><small>Difference from average</small><strong>${d3.format("+.1f")(chosen.anomaly_pct)}%</strong>${chosen.anomaly_pct<0?"Drier":chosen.anomaly_pct>0?"Wetter":"Same as average"}</div>
+<div><small>Relative Oceanic Niño Index</small><strong>${d3.format("+.2f")(chosen.roni_conc)} °C</strong>Same three months</div></div>`
+```
+
+## When were the rains unusually wet or dry?
+
+Teal bars show wetter seasons and orange bars show drier ones. Dark blue marks the selected year. Hover over or tap a bar for details.
+
+```{ojs}
+Plot.plot({width,height:300,marginLeft:54,marginBottom:40,
+  x:{ticks:width<550?5:10,tickFormat:"d",label:null},
+  y:{grid:true,label:"Rainfall difference (%)",tickFormat:d=>d+"%"},
+  marks:[Plot.rectY(series,{x1:d=>d.yr-.42,x2:d=>d.yr+.42,y:"anomaly_pct",fill:barColor,
+    title:d=>d.yr+" · "+d.ptot.toFixed(1)+" mm · "+d3.format("+.1f")(d.anomaly_pct)+"%"}),
+    Plot.ruleY([0],{stroke:"#485d62"})]})
+```
+
+## How did rainfall vary with Pacific temperatures?
+
+Each point represents one season. Positive index values indicate warmer relative Pacific conditions. The spread shows why the index alone cannot predict local rainfall.
+
+```{ojs}
+Plot.plot({width,height:300,marginLeft:54,marginBottom:46,
+  x:{grid:true,label:"Relative Oceanic Niño Index (°C)",ticks:width<550?5:9},
+  y:{grid:true,label:"Rainfall difference (%)",tickFormat:d=>d+"%"},
+  marks:[Plot.ruleY([0]),Plot.ruleX([0]),Plot.dot(series,{x:"roni_conc",y:"anomaly_pct",fill:barColor,r:5,
+    title:d=>d.yr+" · "+d.roni_conc.toFixed(2)+" °C · "+d3.format("+.1f")(d.anomaly_pct)+"%"}),
+    Plot.dot([chosen],{x:"roni_conc",y:"anomaly_pct",stroke:"#172e44",r:9,strokeWidth:2})]})
+```
+
+## Latest food security assessment in this edition
+
+```{ojs}
+html`<p id="phase-summary">${report ? place+" · "+report.reported+". The highest phase across "+report.units+" reporting areas was Phase "+report.phase+" ("+["","Minimal","Stressed","Crisis","Emergency","Famine"][report.phase]+")." : "No assessment available for this county."}</p>`
+```
+
+[FEWS NET](https://fews.net/data/acute-food-insecurity) classifies areas using the IPC scale. The highest phase describes the worst affected area. It does not describe every household. This historical snapshot stays fixed when you change the rainfall year.
+
+::: {.rule}
+:::
+
+### Sources and scope
+
+Rainfall comes from [CHIRPS v3](https://www.chc.ucsb.edu/data/chirps3). Ocean indices come from [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/data/indices/). Atlas calculated county seasonal totals and anomalies. County codes come from [FAO GAUL 2024](https://data.apps.fao.org/catalog/iso/34f97afc-6218-459a-971d-5af1162d318a) using [IEBC data via OCHA](https://data.humdata.org/dataset/cod-ab-ken).
+
+Food security data come from the Famine Early Warning Systems Network (FEWS NET), 2011–2026. Atlas grouped reporting areas by county. Retain this credit and the [attribution requirements](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy) and require recipients to pass them on. FEWS NET does not endorse the Atlas calculations.
+
+[This public view uses cleared data for 47 counties. The full county and national review notebook requires separately authorized local inputs. See the [Atlas setup guide](https://github.com/AdaptationAtlas/atlas_notebooks/tree/beta/ke-enso-303120301).]{.note}
+
+:::

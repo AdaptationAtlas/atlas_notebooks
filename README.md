@@ -4,9 +4,9 @@ An interactive Quarto / Observable JavaScript notebook on how El Niño–Souther
 
 **Beta review edition · v3.15.0 · build 303120301 · 3 December 2026**
 
-[Open the full interactive notebook](https://peetmate.github.io/ke-enso-explorer/notebooks/KE-enso-explorer/notebook_v3.html) · [View the Quarto source](notebooks/KE-enso-explorer/notebook_v3.qmd) · [Check the build](release/RELEASE_STATUS.md)
+[Full notebook source](notebooks/KE-enso-explorer/notebook_v3.qmd) · [Release notes](release/RELEASE_STATUS.md)
 
-This [Africa Agriculture Adaptation Atlas](https://adaptationatlas.cgiar.org/) snapshot contains the notebook source, shared components and data cleared for distribution. Both County and Kenya views work from a clean render with internet access. The browser loads 25 additional files on demand from the same Git commit as the live beta. That commit must remain publicly accessible. No separate data folder or credentials are required.
+This [Africa Agriculture Adaptation Atlas](https://adaptationatlas.cgiar.org/) edition has two entry points. The public county view opens with packaged data. The complete review notebook needs 23 separately authorized files on the viewer’s computer. There is no fallback to a personal repository or an alternate data host.
 
 ## Requirements
 
@@ -25,16 +25,24 @@ Quarto runs the Python staging script automatically after optimising the HTML. T
 ```bash
 quarto render
 python3 release/verify_package.py --runtime
-python3 -m http.server 8791 --directory _site
+python3 -m http.server 8791 --bind 127.0.0.1 --directory _site
 ```
 
-Open `http://localhost:8791/notebooks/KE-enso-explorer/notebook_v3.html`. Append `?scope=kenya` to open the national view.
+Open `http://127.0.0.1:8791/` for county rainfall, ENSO and food security context. Use the full notebook link for all review views. On a trusted HTTPS site or localhost, select the 23 matching input files together. Only the exact edition listed in [the SHA-256 inventory](release/RELEASE_AUDIT.json) activates the notebook. Files are read into browser memory. The loader does not upload them. Reloading requires a new selection. The page also runs third-party scripts. Only use inputs authorized for this environment.
 
-## Verification
+### Local review with an existing data directory
 
-Run `python3 release/verify_package.py` offline to verify the source package. After rendering, `--runtime` also checks the staged data, the attachment map and SHA-256 hashes of all 25 remote files in memory. The staging script stops if excluded data is present or if the Quarto bootstrap changes.
+To avoid manual file selection, run the following after rendering. Supply the external parent of `data/KE-enso-explorer/` and `data/shared/`. Keep that folder outside the repository, build output and static hosting.
 
-With the server running, use `BASE=http://localhost:8791 node release/smoke_test.mjs` to exercise both scopes. Set `PORT=8791` for the browser tests in `tests/`. See the [verification record](release/RELEASE_STATUS.md) for development-only checks.
+```bash
+python3 release/serve_review.py /path/to/authorized-root --open
+```
+
+The local server validates each file before it starts, binds to loopback and serves the verified inputs from memory. Keep it on a trusted single-user machine. Never forward this port or expose this service publicly. Stop with Ctrl+C. Only the ordinary static `_site/` is intended for publication.
+
+### Verification
+
+Run `python3 release/verify_package.py` offline to check source files and exclusions. After rendering, `--runtime` checks the deployed assets and local-input gate. With the static server above, run `node release/test_public.mjs` to exercise public data and rejection of invalid selections. To test the full review on the same trusted server, set `REVIEW_ROOT` to the authorized folder and run `BASE=http://127.0.0.1:8791 node release/smoke_test.mjs`. The suites in `tests/` use the loopback server with `--port 8792` and `PORT=8792`.
 
 ## Data
 
@@ -42,9 +50,7 @@ The notebook reads 46 files (Parquet, JSON, TopoJSON, CSV). Their rights differ 
 
 `release/RIGHTS_PROVENANCE_MATRIX.md` lists every file with its source, terms, remaining uncertainty and disposition. In short:
 
-- **Packaged here** (public licences or recorded clearance): NOAA CPC ENSO/IOD indices and probabilities (public domain; HadISST component terms), CHIRPS v3 county rainfall and derivatives (CC BY 4.0), HarvestStat Africa (CC0), WFP/HDX county NDVI (CC BY) on OCHA COD-AB boundaries (CC BY 3.0 IGO), FAOSTAT production (CC BY 4.0), World Bank WDI exchange rate (CC BY 4.0), and project-authored text and metadata.
-- **Loaded at runtime without packaging or download buttons** (redistribution rights unclear): NDMA-derived valuation (beta), FEWS NET / KAMIS market prices, UN Comtrade partner trade, World Bank Pink Sheet series, FEWS NET cross-border trade, ACLED, ReliefWeb, IPC, KNBS NAPR / gender sheets / census, AFA, KMD CAP alerts, IRI and SINTEX-F plume values, flood hotspots and population/asset exposure tables. Each is credited to its original provider.
-- **Not packaged** until licence evidence is recorded: the FAO GAUL 2024 county key and Africa outline.
+The package includes the 47-county lookup with FAO, IEBC and OCHA credits and the FEWS NET food-security aggregation with its attribution requirements. See [county provenance](data/KE-enso-explorer/county_key.meta.json) and [FEWS NET provenance](data/KE-enso-explorer/ipc_county.meta.json). Credit original providers when sharing. Pass the [FEWS NET attribution policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy) to recipients and require them to do the same.
 
 `release/release_manifest.json` is the machine-readable version. `FILE_MANIFEST.tsv` lists the size and SHA-256 of each packaged file except the manifest itself.
 
@@ -56,11 +62,9 @@ Taken from the sidecars at the source commit: CHIRPS v3 monthly 1981–2026; NOA
 
 | Host | Purpose |
 |---|---|
-| `raw.githubusercontent.com` | 25 attachments pinned to the beta deployment commit recorded in `release/RELEASE_AUDIT.json` |
 | `digital-atlas.s3.amazonaws.com` | Atlas copy of Copernicus GFM seasonal flood rasters (Figure 3.5) |
 | `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `esm.sh` | JavaScript libraries (Leaflet 1.9.4, GeoTIFF 2.1.3, topojson-client 3.1.0, html2canvas 1.4.1, JSZip 3.10.1, html-to-image 1.11.13) |
 | `server.arcgisonline.com`, `openstreetmap.org` | Basemap tiles |
-| `gc.zgo.at` | GoatCounter page-view analytics (shared Atlas site setting) |
 | Observable stdlib CDN | DuckDB-WASM, Observable Plot, D3, Inputs (loaded by Quarto's OJS runtime) |
 
 ## What cannot be reproduced from this tree alone
@@ -68,7 +72,7 @@ Taken from the sidecars at the source commit: CHIRPS v3 monthly 1981–2026; NOA
 - **Data builds.** The shipped data files are outputs. Their refresh pipelines (`_sources/` builders, caches, evidence) are maintained separately. `scripts/update_drivers.py` and `scripts/check_data_freshness.py` are included for the ENSO driver files only.
 - **Remote rasters** come from the Atlas S3 bucket, built by the separate Atlas hazards pipeline.
 - **Live upstream feeds** change. A re-render on another day can show newer driver values only if the data files are refreshed first.
-- **Offline use.** Unavailable remote tables, rasters or browser libraries can prevent dependent charts from loading. Updating the live branch does not change this snapshot.
+- **Offline use.** Unavailable remote rasters or browser libraries can prevent dependent charts from loading. Updating the live branch does not change this snapshot.
 
 ## Credits
 

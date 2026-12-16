@@ -1,15 +1,13 @@
 """Verify the public beta from the package root using Python 3.10+."""
 import argparse
 import csv
-import re
-import urllib.request
 import hashlib
 import json
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--runtime", action="store_true",
-                    help="Verify the rendered attachment map and fetch its files in memory.")
+                    help="Check rendered output and private data exclusions offline.")
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[1]
@@ -37,17 +35,15 @@ if args.runtime:
     for rel in set(rules["exclude"]) | set(rules["hold_verify"]):
         if (site / rel).exists():
             raise SystemExit(f"Unexpected staged file: {rel}")
-    html = (site / "notebooks/KE-enso-explorer/notebook_v3.html").read_text()
-    maps = re.findall(r"window\._ojs\.runtime\.setLocalResolver\((\{[^}]*\})\);", html)
-    if len(maps) != 1:
-        raise SystemExit("Expected one runtime attachment map. Run quarto render first.")
-    revision = audit["deployment_commit"]
-    base = f"https://raw.githubusercontent.com/peetmate/ke-enso-explorer/{revision}/"
-    expected = {"/" + rel: base + rel for rel in audit["runtime_refs_not_shipped"]}
-    if json.loads(maps[0]) != expected or set(audit["remote_sha256"]) != set(audit["runtime_refs_not_shipped"]):
-        raise SystemExit("Runtime URLs or checksums disagree with the deployment inventory.")
-    for rel, digest in audit["remote_sha256"].items():
-        with urllib.request.urlopen(expected["/" + rel], timeout=30) as response:
-            if hashlib.sha256(response.read()).hexdigest() != digest:
-                raise SystemExit(f"Remote file differs: {rel}")
-    print(f"Verified {len(rules['include'])} staged files and {len(expected)} remote checksums.")
+    if not (root / ".quarto/atlas-review.html").is_file():
+        raise SystemExit("Render the full project first.")
+    notebook = json.loads((root / "release/release_manifest.json").read_text())["notebook"]
+    page = (site / Path(notebook).with_suffix(".html")).read_text()
+    if page.count("/* atlas-local-inputs */") != 1 or json.dumps(audit["private_sha256"]) not in page:
+        raise SystemExit("Public review gate is missing or stale")
+    held = set(audit["private_sha256"].values())
+    for path in site.rglob("*"):
+        if path.is_file():
+            if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() in held:
+                raise SystemExit(f"Unexpected public file: {path}")
+    print(f"Verified {len(rules['include'])} staged files and {len(held)} private exclusions.")
