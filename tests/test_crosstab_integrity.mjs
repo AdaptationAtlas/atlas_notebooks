@@ -38,7 +38,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || defaultExecPath;
   if (!briefText.includes('Marsabit')) throw new Error('FAIL: Brief missing Marsabit county name');
   if (!briefText.includes('459,785')) throw new Error('FAIL: Brief missing Marsabit 2019 Census population 459,785');
   if (!briefText.includes('6 of 8 seasons (75%) were Wet')) throw new Error('FAIL: Brief missing 6 of 8 seasons (75%) were Wet');
-  if (!briefText.includes('LOOCV: RPSS +0.30 • 64% Hit') && !(briefText.includes('Moderate–High') && briefText.includes('~6 in 10 right'))) {
+  if (!briefText.includes('LOOCV: RPSS +0.22 • 61% Hit') && !(briefText.includes('Moderate–High') && briefText.includes('~6 in 10 right'))) {
     throw new Error('FAIL: Brief missing LOOCV/Past reliability badge');
   }
   // Live driver refreshes can reorder analogues. Verify ranked agreement across views.
@@ -64,8 +64,8 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || defaultExecPath;
 
   // Cross-tab assertions: Figure 2.1 must match Section 0 Brief
   if (!f21Text.includes('161 mm')) throw new Error('FAIL: Figure 2.1 normal baseline 161 mm does not match Brief baseline');
-  if (!f21Text.includes('+0.30') && !f21Text.includes('64%') && !f21Text.includes('6 in 10')) throw new Error('FAIL: Figure 2.1 skill metric does not match Brief');
-  if (!f21Text.includes('64% Hit Rate') && !f21Text.includes('64%')) throw new Error('FAIL: Figure 2.1 Hit Rate does not match Brief 64%');
+  if (!f21Text.includes('+0.22') && !f21Text.includes('61%') && !f21Text.includes('6 in 10')) throw new Error('FAIL: Figure 2.1 skill metric does not match Brief');
+  if (!f21Text.includes('61% Hit Rate') && !f21Text.includes('61%')) throw new Error('FAIL: Figure 2.1 Hit Rate does not match Brief 61%');
   if (!f21Text.includes('75% Wetter') || !f21Text.includes('6 of 8')) throw new Error('FAIL: Figure 2.1 tercile distribution does not match Brief 75% / 6 of 8');
   for (const { rank, year } of briefAnalogues) {
     const figureYear = f21Text.match(new RegExp(`#${rank}\\s+(\\d{4})\\b`))?.[1];

@@ -1,6 +1,7 @@
 ## [3.15.0] - 2026-11-21
 
 ### Changed
+- **Build 303122301**: Align with December climate and vegetation data, load licensed census, gender, livestock, trade and flood exposure data, use Natural Earth regional outlines and isolate unavailable sources by view.
 - **Build 303121601**: Load verified Kenya trade tables from Atlas storage and expose national trade without local inputs.
 - **Build 303120301**: Refresh FAOSTAT Food Balances through 2024 and WFP county NDVI through 11 November 2026; preserve source revisions and validation receipts.
 - **Build 303112403**: Refresh NDMA national and county bulletin index through October 2026; validate both sort orders, duplicate reconciliation and cached replay.

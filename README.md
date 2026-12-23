@@ -2,11 +2,11 @@
 
 An interactive Quarto / Observable JavaScript notebook on how El Niño–Southern Oscillation (ENSO, tracked with NOAA CPC's Relative Oceanic Niño Index), the Indian Ocean Dipole and the Western-V gradient shape Kenya's rains, harvests, rangelands, flood exposure and humanitarian operations. It has two views: **County** (all 47 counties, constituency detail where available) and **Kenya**, a national overview added after the Tegemeo Institute walkthrough.
 
-**Beta review edition · v3.15.0 · build 303121601 · 16 December 2026**
+**Beta review edition · v3.15.0 · build 303122301 · 23 December 2026**
 
 [Full notebook source](notebooks/KE-enso-explorer/notebook_v3.qmd) · [Release notes](release/RELEASE_STATUS.md)
 
-This [Africa Agriculture Adaptation Atlas](https://adaptationatlas.cgiar.org/) edition has two entry points. The public view combines county rainfall and food security with national trade calculated in the browser using two verified cloud tables. The complete review notebook needs 21 separately authorized files on the viewer’s computer. The remaining 21 exclude the two national trade tables. The optional offline review server still takes the original 23-file set.
+The notebook runs in the browser without local file selection. The public beta provides nine cloud tables covering population, gender, livestock, flood exposure and trade. Unavailable indicators are identified in the notebook. This build has incomplete coverage.
 
 ## Requirements
 
@@ -28,25 +28,15 @@ python3 release/verify_package.py --runtime
 python3 -m http.server 8791 --bind 127.0.0.1 --directory _site
 ```
 
-Open `http://127.0.0.1:8791/` for county rainfall, ENSO and food security context. Use the full notebook link for all review views. On a trusted HTTPS site or localhost, select the 21 matching input files together. Only the exact edition listed in [the SHA-256 inventory](release/RELEASE_AUDIT.json) activates the notebook. Files are read into browser memory. The loader does not upload them. Reloading requires a new selection. The page also runs third-party scripts. Only use inputs authorized for this environment.
-
-### Local review with an existing data directory
-
-To avoid manual file selection, run the following after rendering. Supply the external parent of `data/KE-enso-explorer/` and `data/shared/`. Keep that folder outside the repository, build output and static hosting.
-
-```bash
-python3 release/serve_review.py /path/to/authorized-root --open
-```
-
-The local server validates each file before it starts, binds to loopback and serves the verified inputs from memory. Keep it on a trusted single-user machine. Never forward this port or expose this service publicly. Stop with Ctrl+C. Only the ordinary static `_site/` is intended for publication.
+Open `http://127.0.0.1:8791/notebooks/KE-enso-explorer/notebook_v3.html` for the notebook or the site root for a shorter introduction.
 
 ### Verification
 
-Run `python3 release/verify_package.py` offline to check source files and exclusions. After rendering, `--runtime` checks the deployed assets and local-input gate. With the static server above, run `node release/test_public.mjs` to exercise public data and rejection of invalid selections. To test the full review on the same trusted server, set `REVIEW_ROOT` to the authorized folder and run `BASE=http://127.0.0.1:8791 node release/smoke_test.mjs`. The suites in `tests/` use the loopback server with `--port 8792` and `PORT=8792`.
+After rendering, run `python3 release/verify_package.py --runtime`, `node release/test_public.mjs` and `node release/smoke_test.mjs`. Navigation checks alone do not establish numerical parity. Run `python3 release/provider_credits.py` after regenerating source metadata.
 
 ## Data
 
-The notebook reads 46 files (Parquet, JSON, TopoJSON, CSV). Their rights differ by source. **The MIT licence in `LICENSE` covers code and documentation only, never the data.** Each data file keeps its own terms and credits, listed in its `.meta.json` sidecar.
+The notebook references 45 files (Parquet, JSON, TopoJSON, CSV). Their rights differ by source. **The MIT licence in `LICENSE` covers code and documentation only, never the data.** Each data file keeps its own terms and credits, listed in its `.meta.json` sidecar.
 
 `release/RIGHTS_PROVENANCE_MATRIX.md` lists every file with its source, terms, remaining uncertainty and disposition. In short:
 
@@ -62,7 +52,7 @@ Taken from the sidecars at the source commit: CHIRPS v3 monthly 1981–2026; NOA
 
 | Host | Purpose |
 |---|---|
-| `digital-atlas.s3.amazonaws.com` | Atlas copy of Copernicus GFM seasonal flood rasters (Figure 3.5) |
+| `digital-atlas.s3.amazonaws.com` | County census, trade and Copernicus GFM seasonal flood rasters (Figure 3.5) |
 | `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `esm.sh` | JavaScript libraries (Leaflet 1.9.4, GeoTIFF 2.1.3, topojson-client 3.1.0, html2canvas 1.4.1, JSZip 3.10.1, html-to-image 1.11.13) |
 | `server.arcgisonline.com`, `openstreetmap.org` | Basemap tiles |
 | Observable stdlib CDN | DuckDB-WASM, Observable Plot, D3, Inputs (loaded by Quarto's OJS runtime) |
