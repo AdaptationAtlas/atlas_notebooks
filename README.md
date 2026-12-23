@@ -2,7 +2,7 @@
 
 An interactive Quarto / Observable JavaScript notebook on how El Niño–Southern Oscillation (ENSO, tracked with NOAA CPC's Relative Oceanic Niño Index), the Indian Ocean Dipole and the Western-V gradient shape Kenya's rains, harvests, rangelands, flood exposure and humanitarian operations. It has two views: **County** (all 47 counties, constituency detail where available) and **Kenya**, a national overview added after the Tegemeo Institute walkthrough.
 
-**Beta review edition · v3.15.0 · build 303122301 · 23 December 2026**
+**Beta review edition · v3.15.0 · build 303122302 · 23 December 2026**
 
 [Full notebook source](notebooks/KE-enso-explorer/notebook_v3.qmd) · [Release notes](release/RELEASE_STATUS.md)
 
