@@ -1,5 +1,6 @@
 // Release smoke test for the Kenya ENSO Explorer.
 //
+// This checks navigation and selected data values. It does not certify full release parity.
 // Serves nothing itself: point it at a running static server for _site.
 //   python3 -m http.server 8791 --directory _site &
 //   BASE=http://localhost:8791 node release/smoke_test.mjs > smoke.json
@@ -88,6 +89,16 @@ for (const scope of ['county', 'kenya']) {
         const selector = sub === 'Food Trade' ? '#section-trade-card svg' : '#section-xbt-trade-card svg';
         await page.waitForFunction(([css, n]) => document.querySelectorAll(css).length >= n,
           [selector, sub === 'Food Trade' ? 3 : 11], {timeout: 30000}).catch(() => failed.push('Missing chart content: '+sub));
+      }
+      const expected = sub?.startsWith('3.1 ') ? ['18,332', '4.0%', '2,538.3']
+        : sub?.startsWith('3.3 ') ? ['8,574 people exposed', '1.7% of population']
+        : sub === 'Cross-Border Trade' ? ['2011 Crisis', '2017 Crisis', '2022 Peak Drought', '82.3%']
+        : [];
+      if (expected.length) {
+        const content = await page.locator('body').innerText();
+        for (const value of expected) {
+          if (!content.includes(value)) failed.push('Missing value in ' + sub + ' — ' + value);
+        }
       }
       const state = await page.evaluate(() => {
         const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };

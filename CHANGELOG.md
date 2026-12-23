@@ -1,6 +1,7 @@
 ## [3.15.0] - 2026-11-21
 
 ### Changed
+- **Build 303122303**: Match food trade and flood map controls to the reference edition and verify flood and trade values in the browser.
 - **Build 303122302**: Restore drought annotations and controls for regional trade and correct county vegetation coverage through 1 December 2026.
 - **Build 303122301**: Align with December climate and vegetation data, load licensed census, gender, livestock, trade and flood exposure data, use Natural Earth regional outlines and isolate unavailable sources by view.
 - **Build 303121601**: Load verified Kenya trade tables from Atlas storage and expose national trade without local inputs.
