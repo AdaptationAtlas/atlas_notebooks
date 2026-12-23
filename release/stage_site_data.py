@@ -1,4 +1,4 @@
-"""Keep the review notebook outside the public site. Stage only cleared data."""
+"""Validate the browser attachment inventory. Stage only cleared data."""
 import json
 import re
 import shutil
@@ -29,23 +29,14 @@ for name, asset in assets.items():
 if (private != references(root / notebook) - public or private != set(audit["runtime_refs_not_shipped"])
         or not private <= blocked or public & blocked or references(root / "index.qmd") - public - set(assets)):
     raise SystemExit("Attachment inventory differs from release manifest.")
-start = "window._ojs.runtime.interpretFromScriptTags()"
-if page.is_file() and "/* atlas-local-inputs */" not in page.read_text():
-    if page.read_text().count(start) != 1:
-        raise SystemExit("Review the Quarto bootstrap before publishing.")
-    review.parent.mkdir(exist_ok=True)
-    shutil.copyfile(page, review)
-if not review.is_file() or "window._ojs.runtime.setLocalResolver(" in review.read_text():
-    raise SystemExit("Full project render required. Review page missing or has a resolver override.")
-# The static version starts only after a user selects authorized local data.
-# Loopback review uses the unchanged bootstrap and verified in-memory files.
-loader = (root / "release/local_inputs.js").read_text()
-guard = ("/* atlas-local-inputs */(" + loader + ")("
-         + json.dumps(audit["private_sha256"]) + ", () => " + start + ")")
-page.parent.mkdir(exist_ok=True, parents=True)
-page.write_text(review.read_text().replace(start, guard))
+availability = json.loads((root / "data/KE-enso-explorer/release_availability.json").read_text())["files"]
+if set(availability) != references(root / notebook) or any(
+        v["available"] != (k in public or k in assets) for k,v in availability.items()):
+    raise SystemExit("Unexpected availability or undeclared input.")
+if not page.is_file() or "atlas-local-inputs" in page.read_text():
+    raise SystemExit("Render the current notebook before staging.")
 for rel in public:
     dest = site / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / rel, dest)
-print(f"Staged {len(public)} files. {len(assets)} remote inputs and {len(private)-len(assets)} local inputs excluded from public output.")
+print(f"Staged {len(public)} files. {len(assets)} remote inputs and {len(private)-len(assets)} withheld inputs excluded from public output.")
