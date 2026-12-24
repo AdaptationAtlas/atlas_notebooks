@@ -34,7 +34,7 @@
 | `kenya_trade_partners` | UN Comtrade partner rows | Charts as described | Single free beta database, 8,473 original records, no separate archive tables. Browser hosting only | **Exclude** (charts kept) |
 | `kenya_trade_macro_display` | FAOSTAT plus UN Comtrade cut roses. Benchmark columns removed | FAO credits and changes, Comtrade conditions | Same 8,473 source records. Free browser hosting only | **Exclude** |
 | `xbt_trade` | FEWS NET cross-border trade | Platform hosting and download permission recorded 24 November for this edition | Archived 2010–2024 snapshot, original units distinguish repeats, retain attribution and revision note | Browser only |
-| `acled_conflict` | ACLED event data | ACLED terms: registered use, attribution; redistribution of event data restricted | No register record | **Exclude**. Link to ACLED |
+| `acled_conflict` | ACLED event data | Retired 24 December 2026 | No redistribution clearance | Excluded from builds and runtime |
 | `reliefweb_county` | UN OCHA ReliefWeb report metadata | ReliefWeb terms | No register record | **Exclude**. Link to ReliefWeb Kenya |
 | `ipc_county` | [FEWS NET](https://fews.net/data/acute-food-insecurity) area classifications, aggregated by Atlas | Credit FEWS NET. Retain the [policy](https://help.fews.net/fdp/data-and-information-use-and-attribution-policy) and pass that duty to every recipient | Five public FEWS NET source records verified. All 12,361 groups reproduced | **Include** |
 | `gesi_v2` | KNBS County Gender Data Sheets 2025 | CC BY-NC 4.0 | Numeric indicators only, 47 source records in metadata | Browser only |
