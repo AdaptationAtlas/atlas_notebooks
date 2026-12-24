@@ -1,4 +1,4 @@
-# Kenya ENSO Explorer · 3.15.0 · build 303122403
+# Kenya ENSO Explorer · 3.15.0 · build 303122404
 
 This beta uses the December climate and vegetation updates from build 303122101. Model forecasts remain paused. All tabs open without file selection. Ten inputs are withheld. The missing data include valuation, humanitarian reporting and crops. Navigation alone does not establish full coverage.
 

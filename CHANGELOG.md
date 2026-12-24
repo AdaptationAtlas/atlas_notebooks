@@ -1,6 +1,7 @@
 ## [3.15.0] - 2026-11-21
 
 ### Changed
+- **Build 303122404**: Capture figure contents and flood inventory in image exports and suppress downloads for unavailable selections.
 - **Build 303122403**: Allow chart exports to read the Leaflet stylesheet and check gender SVG serialization and retired requests in browser tests.
 - **Build 303122402**: Load the eight chart stylesheets through Quarto so image exports resolve them under the Atlas site path. Escape gender chart labels when serializing SVG.
 - **Build 303122401**: Retire the unused ACLED loader, query and labels from the Atlas beta. Keep the historical exclusion check.
