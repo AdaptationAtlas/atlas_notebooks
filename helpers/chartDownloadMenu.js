@@ -727,3 +727,34 @@ export function chartDownloadButton(chartElement, opts) {
 
   return sb.group;
 }
+
+// Use the same static map and inventory in both map modes. Remote basemap
+// tiles cannot be reliably embedded in a browser-generated image.
+export function floodExposureDownloads(map, inventory, title) {
+  const capture = async (encoder) => {
+    const holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-10000px;top:0;pointer-events:none";
+    holder.setAttribute("aria-hidden", "true");
+    const root = document.createElement("div");
+    root.style.cssText = "width:1120px;padding:16px;background:white;color:#1a1a1a";
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const panels = document.createElement("div");
+    panels.style.cssText = "display:grid;grid-template-columns:360px 1fr;gap:16px;margin-top:12px";
+    const table = inventory.cloneNode(true);
+    table.style.overflow = "visible";
+    panels.append(map.cloneNode(true), table);
+    panels.querySelectorAll(".ke-ctrl-info,.enso-tooltip-pop").forEach(el => el.remove());
+    root.append(heading, panels);
+    holder.append(root);
+    document.body.append(holder);
+    try {
+      // Expand the detached copy for long names without clipping the last column.
+      root.style.width = Math.max(1120, panels.scrollWidth + 32) + "px";
+      return await encoder(root)();
+    } finally {
+      holder.remove();
+    }
+  };
+  return {pngOverride: () => capture(compositePng), svgOverride: () => capture(compositeSvg)};
+}

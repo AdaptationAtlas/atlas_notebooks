@@ -22,9 +22,9 @@ for path in set(rules["exclude"]) | set(rules["hold_verify"]):
     if (root / path).exists():
         raise SystemExit(f"Unexpected data file: {path}")
 release = json.loads((root / "data/KE-enso-explorer/release.json").read_text())
-if (release["version"], release["build"]) != ("3.15.0", "303122403"):
+if (release["version"], release["build"]) != ("3.15.0", "303122404"):
     raise SystemExit("Unexpected notebook version or build")
-print(f"Verified {len(rows)} files and data exclusions for build 303122403.")
+print(f"Verified {len(rows)} files and data exclusions for build 303122404.")
 
 if args.runtime:
     audit = json.loads((root / "release/RELEASE_AUDIT.json").read_text())
@@ -37,7 +37,7 @@ if args.runtime:
             raise SystemExit(f"Unexpected staged file: {rel}")
     notebook = json.loads((root / "release/release_manifest.json").read_text())["notebook"]
     page = (site / Path(notebook).with_suffix(".html")).read_text()
-    if "atlas-local-inputs" in page or "openLocalEdition" in page or "303122403" not in page:
+    if "atlas-local-inputs" in page or "openLocalEdition" in page or "303122404" not in page:
         raise SystemExit("Unexpected input gate or stale build")
     retired = audit["retired_sha256"]
     if set(retired) & set(audit["private_sha256"]):
