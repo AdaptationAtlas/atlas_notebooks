@@ -1,6 +1,9 @@
 ## [3.15.0] - 2026-11-21
 
 ### Changed
+- **Build 303122403**: Allow chart exports to read the Leaflet stylesheet and check gender SVG serialization and retired requests in browser tests.
+- **Build 303122402**: Load the eight chart stylesheets through Quarto so image exports resolve them under the Atlas site path. Escape gender chart labels when serializing SVG.
+- **Build 303122401**: Retire the unused ACLED loader, query and labels from the Atlas beta. Keep the historical exclusion check.
 - **Build 303122303**: Match food trade and flood map controls to the reference edition and verify flood and trade values in the browser.
 - **Build 303122302**: Restore drought annotations and controls for regional trade and correct county vegetation coverage through 1 December 2026.
 - **Build 303122301**: Align with December climate and vegetation data, load licensed census, gender, livestock, trade and flood exposure data, use Natural Earth regional outlines and isolate unavailable sources by view.

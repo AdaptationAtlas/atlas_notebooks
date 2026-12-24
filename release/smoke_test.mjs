@@ -13,7 +13,8 @@ import {readFileSync} from 'node:fs';
 
 const inventory = JSON.parse(readFileSync('release/RELEASE_AUDIT.json', 'utf8'));
 const cloud = JSON.parse(readFileSync('helpers/atlasCloud.js','utf8').split('export const assets = ')[1].split(';')[0]);
-const paths = Object.keys(inventory.private_sha256).filter(path => !(path in cloud));
+const paths = [...Object.keys(inventory.private_sha256).filter(path => !(path in cloud)),
+  ...Object.keys(inventory.retired_sha256)];
 const pwPath = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const { chromium } = await import(pwPath);
 
@@ -89,6 +90,13 @@ for (const scope of ['county', 'kenya']) {
         const selector = sub === 'Food Trade' ? '#section-trade-card svg' : '#section-xbt-trade-card svg';
         await page.waitForFunction(([css, n]) => document.querySelectorAll(css).length >= n,
           [selector, sub === 'Food Trade' ? 3 : 11], {timeout: 30000}).catch(() => failed.push('Missing chart content: '+sub));
+      }
+      if (sub?.startsWith('1.3 ')) {
+        const valid = await page.evaluate(() => {
+          const xml = new DOMParser().parseFromString(window.buildGesiSvg(), 'image/svg+xml');
+          return !xml.querySelector('parsererror') && xml.querySelectorAll('text').length > 2;
+        });
+        if (!valid) failed.push('Malformed or empty gender SVG');
       }
       const expected = sub?.startsWith('3.1 ') ? ['18,332', '4.0%', '2,538.3']
         : sub?.startsWith('3.3 ') ? ['8,574 people exposed', '1.7% of population']
